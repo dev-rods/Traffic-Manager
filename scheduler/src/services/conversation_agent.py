@@ -63,6 +63,7 @@ from src.services.pergunta_de_data import (
     pede_data_sem_consulta,
 )
 from src.services.proveniencia import fatos_de_agenda, fatos_sem_origem
+from src.services import resumo_do_valor
 from src.services.recusa_repetida import CAMPO as CAMPO_DE_RECUSAS
 from src.services.recusa_repetida import e_laco as recusa_em_laco
 from src.services.roteador import exige_consulta, intencoes, tools_obrigatorias
@@ -322,6 +323,13 @@ def _chama_para_as_opcoes(texto):
     t = _re.sub(r"[\s*_~`]+$", "", texto or "")
     t = _re.sub(r"[\U0001F300-\U0001FAFF☀-➿\s]+$", "", t)
     return t.endswith("?") or t.endswith(":")
+
+
+def _com_abertura(abertura, texto):
+    """A abertura antes do texto, em paragrafo proprio."""
+    if abertura and texto:
+        return f"{abertura}\n\n{texto}"
+    return abertura or texto
 
 
 class ConversationAgent:
@@ -726,6 +734,9 @@ class ConversationAgent:
         esclarecimento_pedido = False
         esgotou_esclarecimento = False
         efeito_gravado = {}
+        # O ultimo desconto calculado neste turno: o valor tem de chegar a
+        # pessoa mesmo quando a fala que o trazia se perde (PRD 069).
+        desconto_do_turno = None
         consumo_da_mensagem = {}
         chamadas_ao_modelo = 0
 
@@ -1099,6 +1110,8 @@ class ConversationAgent:
                     # Intercept special tools
                     if tool_use["name"] == "present_options" and result.get("presented"):
                         pending_buttons = result
+                    if tool_use["name"] == "calculate_discount":
+                        desconto_do_turno = resumo_do_valor.do_resultado(result)
                     # Fase 6: a pergunta de esclarecimento e botoes com texto
                     # fixo; o que o modelo escrever junto e descartado. Vinda
                     # de pedir_esclarecimento ou de um handoff por
@@ -1385,7 +1398,18 @@ class ConversationAgent:
             final_text = confirmacao_de_cancelamento(self.template_service, clinic_id, link)
             pending_buttons = None
             logger.info(f"[CancelamentoPelaConversa] {phone}: confirmacao padrao no lugar da fala do modelo")
-        outgoing = self._build_outgoing(final_text, pending_buttons, faq_entregues)
+        # O valor com desconto calculado neste turno vai na mensagem, mesmo que
+        # a fala que o trazia tenha ficado para tras (PRD 069). Nao vale para
+        # quem vai a uma pessoa nem para a paciente recorrente que nao
+        # perguntou o valor (a mesma regra da trava [Valor]).
+        abertura = None
+        if (desconto_do_turno and not handoff_requested and not esclarecimento_pedido
+                and not (recorrente and not pediu_valor(_turnos_para_trava(history)))
+                and resumo_do_valor.falta_no_texto(
+                    desconto_do_turno, final_text, (pending_buttons or {}).get("message"))):
+            abertura = resumo_do_valor.linha(desconto_do_turno)
+            logger.info(f"[ResumoDoValor] {phone}: o valor com desconto nao estava na fala; acrescentei")
+        outgoing = self._build_outgoing(final_text, pending_buttons, faq_entregues, abertura=abertura)
         # O que ficou na tela com números é o que um dígito da pessoa aponta
         # na próxima mensagem. Qualquer outra fala do bot apaga a lista.
         if pending_buttons and len(pending_buttons.get("options", [])) > LIMITE_DE_BOTOES:
@@ -1868,8 +1892,11 @@ class ConversationAgent:
             return segunda
         return f"{primeira}\n\n{segunda}"
 
-    def _build_outgoing(self, text, pending_buttons, faq_entregues=None):
+    def _build_outgoing(self, text, pending_buttons, faq_entregues=None, abertura=None):
         """Convert agent output into OutgoingMessage list.
+
+        `abertura`: linha que abre a fala, antes das opcoes (o total com
+        desconto, PRD 069).
 
         `faq_entregues`: itens do FAQ que vao literais neste turno (fallback da
         ancoragem, PRD 064). Cada um vira uma mensagem propria, com o texto
@@ -1882,7 +1909,7 @@ class ConversationAgent:
         if pending_buttons:
             options = pending_buttons.get("options", [])
             button_message = pending_buttons.get("message", "")
-            display_text = self._junta_texto(button_message, text)
+            display_text = _com_abertura(abertura, self._junta_texto(button_message, text))
 
             if len(options) <= LIMITE_DE_BOTOES:
                 # WhatsApp supports up to 3 inline buttons
@@ -1906,10 +1933,10 @@ class ConversationAgent:
                     message_type="text",
                     content=full_text,
                 ))
-        elif text:
+        elif text or abertura:
             messages.append(OutgoingMessage(
                 message_type="text",
-                content=text,
+                content=_com_abertura(abertura, text),
             ))
 
         for item in faq_entregues or []:
