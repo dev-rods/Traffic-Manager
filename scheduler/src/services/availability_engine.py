@@ -294,24 +294,43 @@ class AvailabilityEngine:
 
     def get_available_days_multi(self, clinic_id: str, total_duration: int, max_dates: Optional[int] = None) -> List[str]:
         """Find available days using a direct duration value (sum of selected services)."""
+        return self.dias_com_e_sem_espaco(clinic_id, total_duration, max_dates)[0]
+
+    def dias_com_e_sem_espaco(self, clinic_id: str, total_duration: int,
+                              max_dates: Optional[int] = None):
+        """(dias com espaço, dias abertos sem espaço) para uma sessão desta duração.
+
+        "Sem espaço" é dia que a clínica abre, mas cujas janelas livres não
+        comportam a sessão. Não é dia fechado nem dia lotado: com outra
+        combinação de áreas (sessão mais curta) ele pode caber. Em 26/11/2026,
+        sem essa distinção, o bot disse a uma paciente que o dia 8 "não entrou
+        na agenda" quando ele só não tinha 50 min seguidos (PRD 070).
+
+        Só entram os dias varridos até completar `max_dates` dias com espaço,
+        isto é, os que a oferta pulou. Falha num dia pula o dia, como antes.
+        """
         try:
             if max_dates is None:
                 max_dates = self._get_max_future_dates(clinic_id)
-
             today = relogio.hoje_na_clinica()
-            available_days = []
-
+            com, sem = [], []
             for target_str in self._candidate_dates(clinic_id, today, MAX_SEARCH_DAYS):
-                if len(available_days) >= max_dates:
+                if len(com) >= max_dates:
                     break
-                if self.get_available_slots_multi(clinic_id, target_str, total_duration):
-                    available_days.append(target_str)
-
-            return available_days
+                try:
+                    status = self.get_days_status(clinic_id, [target_str], total_duration)[target_str]["status"]
+                except Exception as e:
+                    logger.error(f"[AvailabilityEngine] Erro no dia {target_str}: {e}")
+                    continue
+                if status == "AVAILABLE":
+                    com.append(target_str)
+                elif status == "FULL" and len(sem) < max_dates:
+                    sem.append(target_str)
+            return com, sem
 
         except Exception as e:
             logger.error(f"[AvailabilityEngine] Erro ao buscar dias disponiveis multi: {e}")
-            return []
+            return [], []
 
     def get_days_status(self, clinic_id: str, dates: List[str], duration_minutes: int,
                         a_partir_de: Optional[Dict[str, int]] = None) -> Dict[str, dict]:
