@@ -84,5 +84,5 @@ que o bot "se confundiu".
 ## Status
 
 - [x] Spec gerada: `spec/070-dia-sem-espaco-para-as-areas.md`
-- [x] Implementado em: 2026-11-28, em DEV.
+- [x] Implementado em: 2026-11-28, em DEV (layer 233). Em PROD no mesmo dia: PR #289 mergeado (`355dc6f`), scheduler prod layer 186, código conferido no pacote das Lambdas.
 - [x] Registrado em `TASKS_LOG.md`
