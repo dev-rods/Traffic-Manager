@@ -123,5 +123,5 @@ estão certos:
 ## Status
 
 - [x] Spec gerada: `spec/069-data-sem-ano-e-valor-junto-das-datas.md`
-- [x] Implementado em: 2026-11-28, em DEV.
+- [x] Implementado em: 2026-11-28, em DEV (layer 232). Em PROD no mesmo dia: PR #287 mergeado (`197fa0e`), scheduler prod layer 185, código conferido no pacote das Lambdas.
 - [x] Registrado em `TASKS_LOG.md`
