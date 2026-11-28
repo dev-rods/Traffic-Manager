@@ -94,6 +94,20 @@ def _normaliza_hora(valor) -> Optional[str]:
     return f"{h:02d}:{mm:02d}"
 
 
+# Dia aberto cuja agenda nao comporta a sessao destas areas (PRD 070). A frase
+# e "sem espaco para essa combinacao de areas", nunca "lotado": se a pessoa
+# tirar uma area o dia pode aparecer, e "lotado" faria isso parecer erro.
+SOBRE_DIA_SEM_ESPACO = (
+    "These days are open, but the agenda has no room for THIS combination of "
+    "areas (the session does not fit in the free gaps). If the patient asks "
+    "about one of them, say in Portuguese that there is no room in the agenda "
+    "for this combination of areas (\"não tem espaço na agenda para essa "
+    "combinação de áreas\"). Never say the day is not on the agenda, does not "
+    "exist, is closed, or is full/sold out (lotado). Then offer the available "
+    "dates."
+)
+
+
 def _format_pt_br_date_label(iso_date: str) -> str:
     """Format an ISO date (YYYY-MM-DD) as 'Terça, 12 de maio' (PT-BR)."""
     try:
@@ -854,12 +868,20 @@ class ToolExecutor:
         # A duração é derivada das áreas, nunca do que o modelo informa. Ver
         # duration_rules.py: ele já pediu horário para uma sessão de 4 minutos.
         total_duration = calcula_duracao(self.db, clinic_id, args.get("service_area_pairs"))
-        days = self._engine_de(ctx).get_available_days_multi(clinic_id, total_duration)
-        return {
+        days, sem_espaco = self._engine_de(ctx).dias_com_e_sem_espaco(clinic_id, total_duration)
+        resultado = {
             "available_dates": [
                 {"date": d, "label": _format_pt_br_date_label(d)} for d in days
             ]
         }
+        # O dia aberto que a oferta pulou tem nome: sem ele o modelo deduz que
+        # o dia "nao esta na agenda" (PRD 070).
+        if sem_espaco:
+            resultado["dates_without_room_for_these_areas"] = [
+                {"date": d, "label": _format_pt_br_date_label(d)} for d in sem_espaco
+            ]
+            resultado["about_dates_without_room"] = SOBRE_DIA_SEM_ESPACO
+        return resultado
 
     def _tool_get_time_slots(self, args, clinic_id, phone, ctx):
         recusa = self._barra_areas_nao_conversadas(args, clinic_id, ctx)
@@ -889,6 +911,19 @@ class ToolExecutor:
             "date_label": _format_pt_br_date_label(target_date),
             "available_slots": slots,
         }
+        # Sem horario, o motivo vai junto: dia aberto sem espaco para estas
+        # areas nao e dia fechado (PRD 070).
+        if not slots:
+            try:
+                status = engine.get_days_status(clinic_id, [target_date], total_duration)[target_date]["status"]
+            except Exception as e:
+                logger.error(f"[Slots] {phone}: nao consegui o motivo de {target_date} sem horario: {e}")
+                status = None
+            if status == "FULL":
+                resultado["no_room_for_these_areas"] = True
+                resultado["about_dates_without_room"] = SOBRE_DIA_SEM_ESPACO
+            elif status == "CLOSED":
+                resultado["clinic_closed_on_this_date"] = True
 
         # A grade sugere; ela nao responde "tem 17:45?". Em 06/10/2026 a
         # Olivia pediu 17:45 no dia 21/10, a janela 16:25-18:25 estava livre,

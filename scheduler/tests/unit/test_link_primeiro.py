@@ -180,7 +180,7 @@ def executor():
     ex.appointment_service = mock.MagicMock()
     ex.appointment_service.create_appointment.return_value = {"id": "ap-novo"}
     ex.availability_engine = mock.MagicMock()
-    ex.availability_engine.get_available_days_multi.return_value = ["2026-11-25"]
+    ex.availability_engine.dias_com_e_sem_espaco.return_value = (["2026-11-25"], [])
     ex._troca_por_combos = lambda args, clinic_id: []
     return ex
 
@@ -197,7 +197,7 @@ class TestATollNaoRecusa(unittest.TestCase):
         with mock.patch("src.services.ai_tools.calcula_duracao", return_value=10):
             r = ex._tool_check_availability(dict(AREAS), CLINIC, PHONE, ctx(PACIENTE))
         self.assertNotIn("error", r)
-        ex.availability_engine.get_available_days_multi.assert_called_once()
+        ex.availability_engine.dias_com_e_sem_espaco.assert_called_once()
 
     def test_em_link_primeiro_a_chamada_e_violacao_registrada_nao_recusa(self):
         ex = executor()
