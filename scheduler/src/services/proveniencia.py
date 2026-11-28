@@ -147,26 +147,38 @@ def fatos_sensiveis(texto, ano=None):
 
     Perguntas não entram: quem pergunta não está afirmando nada.
     """
+    return _extrai(texto, ano)[0]
+
+
+def _extrai(texto, ano=None):
+    """Os fatos do texto e, à parte, as datas que só apareceram sem ano.
+
+    Data sem ano recebe o ano corrente só para caber no formato YYYY-MM-DD; o
+    ano não foi dito. Quem confere a origem precisa saber disso, senão o
+    "15 de janeiro" escrito em novembro vira 2026-01-15 e nunca bate com o
+    2027-01-15 que a agenda devolveu (PRD 069).
+    """
     texto = texto or ""
     ano = ano or relogio.hoje_na_clinica().year
     achados = set()
+    com_ano = set()
+    sem_ano = set()
 
     for trecho in _frases_afirmativas(texto):
         # Negar disponibilidade nao e afirma-la: o valor negado sai daqui.
         trecho = _mascara_negacoes(trecho)
         plano = _sem_acento(trecho)
 
-        for dia, mes, ano_txt in _DATA_NUMERICA.findall(trecho):
-            d = _data(dia, mes, ano_txt, ano)
-            if d:
-                achados.add(d)
-
+        datas = list(_DATA_NUMERICA.findall(trecho))
         for dia, mes_txt, ano_txt in _DATA_EXTENSO.findall(trecho):
             mes = MESES.get(_sem_acento(mes_txt))
             if mes:
-                d = _data(dia, mes, ano_txt, ano)
-                if d:
-                    achados.add(d)
+                datas.append((dia, mes, ano_txt))
+        for dia, mes, ano_txt in datas:
+            d = _data(dia, mes, ano_txt, ano)
+            if d:
+                achados.add(d)
+                (com_ano if ano_txt else sem_ano).add(d)
 
         for hora, minuto in _HORA.findall(trecho):
             h = int(hora)
@@ -192,7 +204,7 @@ def fatos_sensiveis(texto, ano=None):
             if any(p in sem_interjeicao for p in palavras):
                 achados.add(f"status:{chave}")
 
-    return achados
+    return achados, sem_ano - com_ano
 
 
 def dinheiro_no_texto(texto):
@@ -294,6 +306,7 @@ def _valor_simples(chave, valor, encontrados):
         encontrados |= dinheiro_no_texto(texto)
 
 
+_DATA_ISO = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 _FATO_DE_AGENDA = re.compile(r"^(?:\d{4}-\d{2}-\d{2}|\d{2}:\d{2})$")
 
 
@@ -317,7 +330,7 @@ def fatos_sem_origem(resposta, resultados_de_tools, ano=None):
     Conjunto vazio significa que tudo que a resposta afirma tem origem. Qualquer
     item devolvido é uma afirmação que o modelo produziu sozinho.
     """
-    afirmados = fatos_sensiveis(resposta, ano=ano)
+    afirmados, sem_ano = _extrai(resposta, ano=ano)
     if not afirmados:
         return set()
 
@@ -325,4 +338,12 @@ def fatos_sem_origem(resposta, resultados_de_tools, ano=None):
     for resultado in resultados_de_tools or []:
         _valores_das_tools(resultado, respaldados)
 
-    return afirmados - respaldados
+    # Data escrita sem ano vale pelo dia e mês: "15 de janeiro" tem origem se
+    # alguma tool devolveu um 15/01, de qualquer ano. A agenda abre poucos
+    # meses à frente, então não há dois 15/01 em jogo; adivinhar o ano é que
+    # errava (PRD 069).
+    dias_respaldados = {f[5:] for f in respaldados if _DATA_ISO.match(f)}
+    return {
+        f for f in afirmados - respaldados
+        if not (f in sem_ano and f[5:] in dias_respaldados)
+    }

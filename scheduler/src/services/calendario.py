@@ -54,7 +54,15 @@ _MARCADOR_DE_DIA = re.compile(
 )
 
 _DAQUI_A = re.compile(r"\bdaqui\s+a\s+(\d{1,2})\s+dias?\b")
-_DIA_DO_MES = re.compile(r"\bdia\s+(\d{1,2})\b(?!\s*[/-])")
+# "dia 15 de janeiro" ja diz o mes: nao e o proximo dia 15 (PRD 069). Sem a
+# guarda, o bloco de calendario dizia ao modelo que "dia 15" era 15/12.
+_MES_POR_EXTENSO = (
+    r"(?:janeiro|fevereiro|marco|abril|maio|junho|julho|agosto|setembro|"
+    r"outubro|novembro|dezembro)"
+)
+_DIA_DO_MES = re.compile(
+    r"\bdia\s+(\d{1,2})\b(?!\s*[/-])(?!\s+de\s+" + _MES_POR_EXTENSO + r"\b)"
+)
 
 
 def _sem_acento(texto):
