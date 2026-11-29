@@ -18,6 +18,17 @@ class MessageTracker:
     def __init__(self):
         dynamodb = boto3.resource("dynamodb")
         self.table = dynamodb.Table(os.environ["MESSAGE_EVENTS_TABLE"])
+        self._em_curso: Dict[str, Dict[str, Any]] = {}
+
+    def _item_em_curso(self, message_id: str) -> Optional[Dict[str, Any]]:
+        """O item QUEUED desta mensagem, se foi este tracker que o gravou.
+
+        A memoria e por instancia e dura so a execucao: QUEUED e SENT de uma
+        mesma mensagem saem sempre do mesmo tracker (send, agent_runner,
+        reminder, envio_do_sistema). `getattr` porque os testes constroem o
+        tracker com `__new__` e so lhe dao a tabela.
+        """
+        return getattr(self, "_em_curso", {}).get(message_id)
 
     def track_outbound(
         self,
@@ -36,9 +47,22 @@ class MessageTracker:
         now = int(time.time())
         timestamp_iso = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(now))
 
+        # Uma mensagem, uma linha. O SENT (ou FAILED) grava POR CIMA do QUEUED,
+        # na mesma chave e com o mesmo metadata. Antes cada status ganhava a
+        # chave do proprio instante: no mesmo segundo o SENT, que vinha sem
+        # metadata, apagava o QUEUED e com ele o patient_id e o template do
+        # disparo (o que escondeu 123 envios da Essencia em 27/11/2026); em
+        # segundos diferentes sobravam duas linhas e a metrica contava dois.
+        anterior = self._item_em_curso(message_id)
+        if anterior:
+            sk, created_at = anterior["sk"], anterior["createdAt"]
+            metadata = {**anterior.get("metadata", {}), **(metadata or {})}
+        else:
+            sk, created_at = f"MSG#{timestamp_iso}#{message_id}", timestamp_iso
+
         item = {
             "pk": f"CLINIC#{clinic_id}#PHONE#{phone}",
-            "sk": f"MSG#{timestamp_iso}#{message_id}",
+            "sk": sk,
             "clinicId": clinic_id,
             "phone": phone,
             "messageId": message_id,
@@ -50,7 +74,7 @@ class MessageTracker:
             "statusTimestamp": f"{status}#{timestamp_iso}",
             "provider": provider,
             "providerMessageId": provider_message_id,
-            "createdAt": timestamp_iso,
+            "createdAt": created_at,
             "updatedAt": timestamp_iso,
             "ttl": retencao.ttl_do_evento(now),
         }
@@ -60,6 +84,11 @@ class MessageTracker:
 
         if metadata:
             item["metadata"] = _sanitize_for_dynamo(metadata)
+
+        if status == "QUEUED":
+            self.__dict__.setdefault("_em_curso", {})[message_id] = item
+        elif anterior:
+            self._em_curso.pop(message_id, None)
 
         try:
             self.table.put_item(Item=item)
