@@ -71,8 +71,8 @@ class TestNumeroDeFuncoes(unittest.TestCase):
     # em 430 de 500 depois do deploy (o resto do crescimento desde 21/11 veio
     # dos PRDs 057 a 062).
     # 28/11/2026 (PRD 071): +2 funcoes (Disparos com 6 rotas, DisparoProcessor
-    # em cron) e 1 alarme. Prod MEDIDO em 434 antes do deploy; estimativa
-    # de ~460 depois. Medir de novo apos o deploy de prod.
+    # em cron) e 1 alarme. Prod MEDIDO em 434 antes e 452 depois do deploy
+    # de 29/11 (+18: 6 methods, 4 resources, 2 funcoes x 3, 1 rule, 1 alarme).
     LIMITE_DE_FUNCOES = 106
 
     def test_cabe_no_stack(self):
