@@ -127,11 +127,12 @@ A lista de destinatários é congelada na criação. O que mudar depois (alguém
 agendou) é decidido no momento do envio, por pessoa, e registrado como
 `PULADO` com motivo.
 
-**Envio em lotes pelo sistema.** Lambda `DisparoProcessor` em cron a cada 5
+**Envio em lotes pelo sistema.** Lambda `DisparoProcessor` em cron a cada 2
 minutos:
 
-1. Para cada disparo `ENVIANDO`, confere horário da clínica (`is_open`) e
-   janela de silêncio; fora deles não envia e a tela mostra "retoma às HH:MM".
+1. Para cada disparo `ENVIANDO`, confere a janela de silêncio da clínica
+   (`em_silencio`, decisão 4); dentro dela não envia e a tela mostra "retoma
+   às HH:MM" (`fim_do_silencio`). O horário comercial não entra.
 2. Reivindica até `LOTE_POR_RODADA` destinatários `PENDENTE` com um só
    `UPDATE ... WHERE status = 'PENDENTE' ... RETURNING` (atômico: duas rodadas
    sobrepostas nunca mandam para a mesma pessoa).
@@ -151,10 +152,11 @@ minutos:
    alarme por e-mail no tópico SNS do PRD 068.
 7. Sem `PENDENTE`, marca `CONCLUIDO`.
 
-Ritmo proposto: `LOTE_POR_RODADA = 12` a cada 5 minutos, cerca de 144 por
-hora. A base da Essência (~300 aptas) sai em pouco mais de 2 horas. Em 27/11
-saíram 17 por minuto sem bloqueio, então 144 por hora fica bem abaixo do que
-já funcionou. Nem o WhatsApp nem o z-api publicam o limite; o valor é uma
+Ritmo (decisão 3): `LOTE_POR_RODADA = 25` a cada 2 minutos, com pausa de 2 a
+4 segundos entre mensagens (25 mensagens em cerca de 75 s; o processador tem
+300 s). São 750 por hora; a base da Essência (~300 aptas) sai em cerca de 25
+minutos. Em 27/11 saíram 17 por minuto sem bloqueio, e 12,5 por minuto fica
+abaixo disso. Nem o WhatsApp nem o z-api publicam o limite; o valor é uma
 constante comentada, trocada num lugar só. A criação do disparo invoca o
 processador na hora (como o botão de lembrete do PRD 027), para o primeiro
 lote não esperar o cron.
@@ -163,10 +165,13 @@ lote não esperar o cron.
 
 - Lista dos disparos da clínica com status, progresso (enviados / total,
   falhas, pulados), início, previsão de término.
-- "Novo disparo": critérios (dias sem mensagem, "só quem já fez sessão"),
-  prévia com os totais (aptas, com sessão futura, mensagem recente,
-  silenciadas, telefone inválido) e a lista das aptas com "remover" por
-  pessoa; `CampanhaDoBot` (datas e "o bot conduz"); texto com `{nome}` e
+- "Novo disparo" (decisão 1): filtros editáveis (dias sem mensagem, padrão
+  7; incluir quem tem sessão futura, padrão não; só quem já fez sessão,
+  padrão não; última visita até, opcional), prévia recalculada a cada mudança
+  com os totais (aptas, com sessão futura, mensagem recente, silenciadas,
+  telefone inválido), lista das aptas com "remover" por pessoa e busca para
+  acrescentar qualquer paciente ativa (silenciada e telefone inválido nunca
+  entram); `CampanhaDoBot` (datas e "o bot conduz"); texto com `{nome}` e
   `{datas}` a partir de `batch_message_template`; botão "Agendar disparo".
 - Detalhe do disparo: barra de progresso com atualização a cada 15 segundos,
   "Pausar", "Retomar", "Cancelar" (só os `PENDENTE` deixam de sair), tabela
@@ -232,7 +237,10 @@ mudar.
   disparo. Entre disparos diferentes vale o critério `mensagem_recente`.
 - **`last_message_at` só conhece o painel.** Mensagens do bot, do lembrete e
   do celular não o atualizam. O critério "sem mensagem há 7 dias" significa
-  "sem disparo nem mensagem manual pelo painel há 7 dias". Ver decisão 2.
+  "sem disparo nem mensagem manual pelo painel há 7 dias" (decisão 2).
+- **Fora do horário comercial** (decisão 4): quem responde de noite cai no
+  bot, se a campanha estiver ativa, ou espera a recepção. A janela de
+  silêncio (22h59 às 4h59 por padrão) continua valendo.
 - **Migration em prod** com duas tabelas novas: idempotente, sem tocar nas
   existentes.
 - **Dev manda WhatsApp de verdade.** O teste de ponta a ponta em dev usa só o
@@ -249,8 +257,9 @@ mudar.
       com motivo `agendou`, e isso aparece na tela.
 - [ ] Duas execuções simultâneas do processador não enviam duas vezes para a
       mesma pessoa (teste com banco falso que simula a corrida).
-- [ ] Nenhum envio fora do horário da clínica ou dentro da janela de
-      silêncio; a tela diz quando retoma.
+- [ ] Nenhum envio dentro da janela de silêncio; a tela diz quando retoma.
+- [ ] Mudar um filtro na prévia recalcula totais e lista; acrescentar uma
+      pessoa pela busca a põe na lista com motivo `manual`.
 - [ ] Três falhas seguidas do provedor pausam o disparo e chega o e-mail.
 - [ ] Ao fim, "não receberam" lista cada pessoa com o motivo, e o CSV sai com
       nome, telefone, status, motivo e entrega.
@@ -261,24 +270,16 @@ mudar.
 
 ---
 
-## 7. Decisões a confirmar com o André
+## 7. Decisões (respondidas pelo André em 28/11/2026)
 
-1. **Prévia editável ou só conferência?** Proposta: a recepção pode remover
-   pessoas da prévia, não acrescentar. Quem está fora por motivo aparece com
-   o motivo; para incluir alguém, muda-se o critério.
-2. **O que conta como "mensagem enviada"?** Proposta: `last_message_at`,
-   atualizado pelo disparo e pelo `/send` manual, como hoje. Alternativa:
-   consultar o MessageEvents por qualquer OUTBOUND (bot, lembrete, celular),
-   mais fiel e mais caro. Recomendo a primeira: o critério existe para não
-   repetir o próprio disparo.
-3. **Ritmo.** Proposta: 12 a cada 5 minutos (144 por hora). Alternativas: 20
-   (240 por hora) ou 8 (96 por hora).
-4. **Horário.** Proposta: só dentro do `business_hours` da clínica.
-   Alternativa: qualquer hora fora da janela de silêncio.
-5. **Seleção manual.** Proposta: também vira disparo pelo motor. Alternativa:
-   manter o envio imediato do navegador para até 10 pessoas.
-6. **Nobre.** O motor serve às duas clínicas; a Nobre só passa a usar quando
-   tiver agenda e base para isso. Nada muda para ela neste PRD.
+| # | Pergunta | Decisão |
+|---|---|---|
+| 1 | Prévia editável ou só conferência? | **Editável**, inclusive os filtros: a recepção muda dias sem mensagem, inclui ou não quem tem sessão futura, "só quem já fez sessão", "última visita até"; remove pessoas e acrescenta pela busca. Silenciada e telefone inválido nunca entram. |
+| 2 | O que conta como "mensagem enviada"? | `last_message_at`, atualizado pelo disparo e pelo `/send` manual. Bot, lembrete e celular não contam. |
+| 3 | Ritmo | **25 a cada 2 minutos** (750 por hora), pausa de 2 a 4 s entre mensagens, processador com 300 s. |
+| 4 | Horário | **Qualquer hora fora da janela de silêncio.** O horário comercial não limita o disparo. |
+| 5 | Seleção manual na lista de pacientes | Vira disparo de lista fixa pelo mesmo motor. Nada sai do navegador em sequência. |
+| 6 | Nobre | **Ligada desde o início.** O motor serve às duas clínicas. |
 
 ---
 
@@ -298,6 +299,6 @@ mudar.
 ## Status (preencher após conclusão)
 
 - [x] Pendente
-- [ ] Spec gerada: `spec/071-disparo-da-agenda-pelo-sistema.md`
+- [x] Spec gerada: `spec/071-disparo-da-agenda-pelo-sistema.md`
 - [ ] Implementado em: (data)
 - [ ] Registrado em `TASKS_LOG.md`
