@@ -1,4 +1,5 @@
 import { useState, useMemo, useCallback, useEffect } from 'react'
+import { useNavigate } from 'react-router-dom'
 import { usePatients } from '@/hooks/usePatients'
 import { useClinic } from '@/hooks/useClinic'
 import { proximasDatas } from '@/utils/proximasDatas'
@@ -19,7 +20,7 @@ import type { NextVisitFilter, LastMessageFilter, ConsentFilter } from './compon
 import { PatientsTable } from './components/PatientsTable'
 import { CreatePatientModal } from './components/CreatePatientModal'
 import { EditPatientModal } from './components/EditPatientModal'
-import { BatchMessageModal } from './components/BatchMessageModal'
+import { NovoDisparoModal, type PessoaDaSelecao } from '@/pages/disparos/components/NovoDisparoModal'
 import { DeletePatientConfirmModal } from './components/DeletePatientConfirmModal'
 import { BatchDeletePatientsModal } from './components/BatchDeletePatientsModal'
 import { AcoesEmLote } from './components/AcoesEmLote'
@@ -28,6 +29,7 @@ import { RegistrarPapelModal } from '@/components/RegistrarPapelModal'
 import type { PatientWithStats } from '@/types'
 
 export function PacientesPage() {
+  const navigate = useNavigate()
   const [search, setSearch] = useState('')
   const [nextVisitFilter, setNextVisitFilter] = useState<NextVisitFilter>('all')
   const [lastMessageFilter, setLastMessageFilter] = useState<LastMessageFilter>('all')
@@ -278,16 +280,19 @@ export function PacientesPage() {
           setFeedback({ tone: 'success', message: `${name} foi excluído.` })
         }
       />
-      {/* So enquanto aberto: o modal fixa texto e datas ao montar, e precisa
-          encontrar a clinica e as datas ja carregadas. */}
+      {/* A selecao vira um disparo de lista fixa pelo mesmo motor da pagina
+          Disparos (PRD 071): nada mais sai do navegador em sequencia. So
+          enquanto aberto: o modal fixa texto e datas ao montar. */}
       {batchOpen && (
-        <BatchMessageModal
+        <NovoDisparoModal
           open
-          patients={batchPatients}
+          listaFixa={batchPatients.map((p): PessoaDaSelecao => ({
+            id: p.id, name: p.name, phone: p.phone, silenciado: p.silenciado === true,
+          }))}
           availableDates={availableDates}
           clinicTemplate={clinic?.batch_message_template}
           onClose={() => setBatchOpen(false)}
-          onDone={() => { clearSelection(); setBatchPatients([]) }}
+          onCriado={(d) => { setBatchOpen(false); clearSelection(); setBatchPatients([]); navigate(`/disparos/${d.id}`) }}
         />
       )}
       <BatchDeletePatientsModal

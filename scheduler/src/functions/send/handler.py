@@ -10,10 +10,9 @@ from src.utils.http import parse_body, http_response, require_api_key
 from src.services.db.postgres import PostgresService
 from src.services.message_tracker import MessageTracker
 from src.providers.whatsapp_provider import get_provider
-from src.services import atendimento, silencio
-from src.services.campanha import DURACAO_PADRAO_DIAS, abre
+from src.services import silencio
+from src.services.envio_com_campanha import depois_do_envio, marca_last_message_at
 from src.services.porta_do_disparo import MOTIVOS_QUE_O_DISPARO_DESTRAVA, motivo_para_nao_iniciar
-from src.services.session_store import abre_campanha, grava_atendimento
 
 logger = logging.getLogger(__name__)
 logger.setLevel(logging.INFO)
@@ -219,51 +218,22 @@ def handler(event, context):
                 provider_response=response.raw_response,
             )
 
-            # Update last_message_at on patient record (skip soft-deleted).
-            # execute_write, not execute_query — the latter calls fetchall() and never
-            # commits, so every UPDATE raised "no results to fetch" into the except below
-            # and last_message_at stayed NULL for every patient.
-            try:
-                from src.utils.phone import formas_do_numero
-                db.execute_write(
-                    """UPDATE scheduler.patients
-                       SET last_message_at = NOW(), updated_at = NOW()
-                       WHERE clinic_id = %s AND phone = ANY(%s) AND deleted_at IS NULL""",
-                    (clinic_id, formas_do_numero(phone)),
-                )
-            except Exception as e:
-                logger.warning(f"Falha ao atualizar last_message_at para {phone}: {e}")
-
-            # Campanha so DEPOIS do envio confirmado. Invertida a ordem, uma
-            # falha de entrega deixaria o bot esperando resposta de uma
-            # mensagem que ninguem recebeu.
+            # O que vem depois do envio (last_message_at, destrava, campanha)
+            # mora em envio_com_campanha: o processador de disparos (PRD 071)
+            # faz o mesmo, e duas copias divergiriam caladas.
             campanha_aberta = None
-            if destrava:
-                # A mesma rotina do "Retomar bot" do painel: limpa o bloco de
-                # atendimento e marca a conversa como elegivel, para valer em
-                # qualquer politica.
-                atendimento.retoma_pelo_painel(sessao)
-                sessao["bot_enabled"] = True
-                if grava_atendimento(_tabela_de_sessoes(), clinic_id, phone, sessao,
-                                     extras={"bot_enabled": True}):
-                    logger.info(f"[Send] Conversa de {phone} destravada ({destrava}) pelo disparo com bot")
-                else:
-                    logger.error(f"[Send] Mensagem enviada para {phone} mas NAO destravou ({destrava}); "
-                                 f"o bot nao respondera ate a pausa vencer")
-            if campanha_pedida is not None:
-                campanha_aberta = abre_campanha(
-                    _tabela_de_sessoes(), clinic_id, phone,
-                    abre(campanha_pedida["datas"],
-                         dias=int(campanha_pedida.get("dias") or DURACAO_PADRAO_DIAS)),
+            if destrava or campanha_pedida is not None:
+                aberta = depois_do_envio(
+                    db, _tabela_de_sessoes(), clinic_id, phone, sessao, destrava,
+                    (campanha_pedida or {}).get("datas"),
+                    dias=(campanha_pedida or {}).get("dias"),
                 )
-                if not campanha_aberta:
-                    # Nao derruba o envio - a mensagem ja saiu. Mas volta na
-                    # resposta: a paciente recebeu as datas e o bot NAO vai
-                    # responder, entao alguem precisa saber disso.
-                    logger.error(
-                        f"[Send] Mensagem enviada para {phone} mas a campanha nao abriu; "
-                        f"o bot nao respondera esta conversa"
-                    )
+                # A resposta diz se abriu (True/False), como sempre; sem
+                # campanha pedida nao ganha o campo.
+                if campanha_pedida is not None:
+                    campanha_aberta = bool(aberta)
+            else:
+                marca_last_message_at(db, clinic_id, phone)
 
             logger.info(f"Mensagem {message_id} enviada com sucesso. Provider ID: {response.provider_message_id}")
 

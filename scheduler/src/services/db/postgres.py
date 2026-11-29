@@ -75,6 +75,16 @@ class PostgresService:
                 result = cursor.fetchone()
                 return dict(result) if result else None
 
+    def execute_write_returning_all(self, query: str, params: Optional[tuple] = None) -> List[Dict[str, Any]]:
+        """UPDATE/INSERT ... RETURNING com varias linhas, commitado. Para a
+        reivindicacao atomica de um lote (PRD 071)."""
+        with self._get_connection() as conn:
+            with conn.cursor(cursor_factory=RealDictCursor) as cursor:
+                cursor.execute(query, params)
+                rows = cursor.fetchall()
+                conn.commit()
+                return [dict(row) for row in rows]
+
     def execute_many(self, query: str, params_list: List[tuple]) -> int:
         with self._get_connection() as conn:
             with conn.cursor() as cursor:

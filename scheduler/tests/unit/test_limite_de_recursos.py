@@ -70,7 +70,10 @@ class TestNumeroDeFuncoes(unittest.TestCase):
     # 26/11/2026 (PRD 066): +1 OPTIONS (/leads, LP da Essencia). Prod MEDIDO
     # em 430 de 500 depois do deploy (o resto do crescimento desde 21/11 veio
     # dos PRDs 057 a 062).
-    LIMITE_DE_FUNCOES = 104
+    # 28/11/2026 (PRD 071): +2 funcoes (Disparos com 6 rotas, DisparoProcessor
+    # em cron) e 1 alarme. Prod MEDIDO em 434 antes do deploy; estimativa
+    # de ~460 depois. Medir de novo apos o deploy de prod.
+    LIMITE_DE_FUNCOES = 106
 
     def test_cabe_no_stack(self):
         pasta = SERVERLESS.parent / "sls" / "functions"

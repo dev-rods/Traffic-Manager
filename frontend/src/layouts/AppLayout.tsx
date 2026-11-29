@@ -107,6 +107,7 @@ const NAV_GROUPS: NavGroup[] = [
     label: 'WhatsApp',
     items: [
       { to: '/bot', label: 'Bot' },
+      { to: '/disparos', label: 'Disparos' },
       { to: '/leads', label: 'Leads' },
       { to: '/crm', label: 'CRM' },
       { to: '/faq', label: 'FAQ' },
