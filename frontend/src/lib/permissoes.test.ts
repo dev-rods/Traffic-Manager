@@ -114,3 +114,18 @@ describe('rotaInicial', () => {
     expect(ROTAS_DO_STAFF).toContain(rotaInicial('STAFF'))
   })
 })
+
+describe('Disparos (PRD 071) segue a lista de pacientes', () => {
+  const recepcao = { papel: 'STAFF' as const, permissoes: { see_prices: false, see_patient_list: true } }
+  const semLista = { papel: 'STAFF' as const, permissoes: { see_prices: false, see_patient_list: false } }
+
+  it('recepção com a lista vê os disparos e o detalhe', () => {
+    expect(podeVer(recepcao, '/disparos')).toBe(true)
+    expect(podeVer(recepcao, '/disparos/abc')).toBe(true)
+  })
+
+  it('sem a lista de pacientes, não vê disparo nenhum', () => {
+    expect(podeVer(semLista, '/disparos')).toBe(false)
+    expect(podeVer(semLista, '/disparos/abc')).toBe(false)
+  })
+})

@@ -1,0 +1,25 @@
+# Aviso por e-mail quando um disparo da agenda e pausado por falhas seguidas
+# do z-api (PRD 071). A metrica sai do codigo em formato EMF
+# (disparo_da_agenda.rodada via metrica.conta); o topico e o do PRD 068.
+Resources:
+  DisparoPausadoAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: ${self:custom.resourcePrefix}-disparo-pausado
+      AlarmDescription: >-
+        Um disparo de agenda foi pausado por falhas seguidas do WhatsApp.
+        Abra Disparos no painel: se o WhatsApp da clinica caiu, reconecte e
+        retome; se o numero foi bloqueado, nao retome.
+      Namespace: ClinicScheduler/Disparo
+      MetricName: DisparoPausado
+      Dimensions:
+        - Name: Stage
+          Value: ${self:custom.stage}
+      Statistic: Sum
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions:
+        - !Ref AlertaAnthropicTopic

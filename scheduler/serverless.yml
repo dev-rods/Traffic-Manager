@@ -155,6 +155,7 @@ functions:
   - ${file(sls/functions/tarefa/interface.yml)}
   - ${file(sls/functions/clinic_user/interface.yml)}
   - ${file(sls/functions/consent/interface.yml)}
+  - ${file(sls/functions/disparo/interface.yml)}
 
 resources:
   - ${file(sls/resources/dynamodb/conversation-sessions-table.yml)}
@@ -165,6 +166,7 @@ resources:
   - ${file(sls/resources/dynamodb/outbound-queue-table.yml)}
   - ${file(sls/resources/s3/documentos-bucket.yml)}
   - ${file(sls/resources/alarmes/anthropic.yml)}
+  - ${file(sls/resources/alarmes/disparo.yml)}
 
 plugins:
   - serverless-python-requirements

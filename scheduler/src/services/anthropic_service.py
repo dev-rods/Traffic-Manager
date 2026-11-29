@@ -7,6 +7,7 @@ import logging
 
 import requests
 
+from src.services import metrica
 from src.services.consumo import registra_chamada as registra_consumo
 
 logger = logging.getLogger(__name__)
@@ -76,27 +77,8 @@ def e_recusa_da_conta(status, corpo) -> bool:
 
 
 def _metrica(nome):
-    """Uma unidade da métrica `nome`, no formato EMF do CloudWatch.
-
-    A linha JSON no stdout vira métrica sozinha, sem filtro e sem permissão de
-    IAM. Os alarmes do PRD 068 olham estas métricas. Nunca levanta: perder a
-    métrica não pode custar a resposta da paciente.
-    """
-    try:
-        print(json.dumps({
-            "_aws": {
-                "Timestamp": int(time.time() * 1000),
-                "CloudWatchMetrics": [{
-                    "Namespace": "ClinicScheduler/Anthropic",
-                    "Dimensions": [["Stage"]],
-                    "Metrics": [{"Name": nome, "Unit": "Count"}],
-                }],
-            },
-            "Stage": os.environ.get("STAGE", "dev"),
-            nome: 1,
-        }), flush=True)
-    except Exception as e:
-        logger.error(f"[ContaAnthropic] Falha ao gravar a métrica {nome}: {e}")
+    """Uma unidade da métrica `nome` do namespace da Anthropic (ver `metrica.conta`)."""
+    metrica.conta("ClinicScheduler/Anthropic", nome)
 
 
 class AnthropicService:

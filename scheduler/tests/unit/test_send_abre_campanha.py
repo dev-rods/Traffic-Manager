@@ -47,7 +47,7 @@ def dispara(corpo, envio_ok=True, gravacao_ok=True, use_agent=True, silenciado=F
          mock.patch.object(modulo, "_tabela_de_sessoes"), \
          mock.patch.object(modulo, "_agora", return_value=MEIO_DIA), \
          mock.patch.object(modulo.silencio, "esta_silenciado", return_value=silenciado), \
-         mock.patch.object(modulo, "abre_campanha",
+         mock.patch("src.services.envio_com_campanha.abre_campanha",
                            return_value=gravacao_ok) as abertura:
         resposta = modulo.handler(evento, None)
 

@@ -21,6 +21,8 @@ import { SiteAgendamentoPage } from '@/pages/site-agendamento/SiteAgendamentoPag
 import { BotPage } from '@/pages/bot/BotPage'
 import { LeadsPage } from '@/pages/leads/LeadsPage'
 import { CrmPage } from '@/pages/crm/CrmPage'
+import { DisparosPage } from '@/pages/disparos/DisparosPage'
+import { DisparoPage } from '@/pages/disparos/DisparoPage'
 import { UsuariosPage } from '@/pages/usuarios/UsuariosPage'
 import { RotaPermitida } from '@/components/RotaPermitida'
 import { InicioPorPapel } from '@/components/InicioPorPapel'
@@ -70,6 +72,9 @@ export const router = createBrowserRouter([
           { path: 'bot', element: <BotPage /> },
           { path: 'leads', element: <LeadsPage /> },
           { path: 'crm', element: <CrmPage /> },
+          // Disparo da agenda (PRD 071).
+          { path: 'disparos', element: <DisparosPage /> },
+          { path: 'disparos/:disparoId', element: <DisparoPage /> },
           { path: 'faq', element: <FaqPage /> },
           { path: 'usuarios', element: <UsuariosPage /> },
           { path: 'configuracoes', element: <ConfiguracoesPage /> },

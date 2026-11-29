@@ -61,6 +61,10 @@ ABERTAS = {
     # documento da paciente (prontuario.ler, a última chamada do arquivo);
     # dispensar e registrar papel pedem agenda.escrever, como o caixa.
     "consent/router.py": "prontuario.ler",
+    # PRD 071: o disparo da agenda e trabalho da recepcao. Ler a previa e os
+    # disparos pede pacientes.ler (a ultima chamada do arquivo); criar, pausar,
+    # retomar e cancelar pedem pacientes.escrever.
+    "disparo/api.py": "pacientes.ler",
 }
 
 # Os três itens que o André nomeou, e o resto do que não pode vazar junto.

@@ -1486,6 +1486,51 @@ SQL_STATEMENTS = [
         criado_em TIMESTAMPTZ NOT NULL DEFAULT NOW()
     )""",
     "CREATE INDEX IF NOT EXISTS idx_lead_stage_events_lead ON scheduler.lead_stage_events(lead_id, criado_em)",
+
+    # -- PRD 071: disparo da agenda pelo sistema ----------------------------
+    #
+    # O disparo e um registro: quem foi escolhido, com que texto e datas, e o
+    # que aconteceu com cada pessoa. Antes eram mensagens avulsas, e saber
+    # "quem ficou de fora do disparo de 27/11" exigia cruzar dois bancos a mao.
+    # Os contadores nao sao colunas: saem de COUNT(*) FILTER sobre os
+    # destinatarios, para nunca divergirem.
+    """CREATE TABLE IF NOT EXISTS scheduler.disparos (
+        id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+        clinic_id VARCHAR(100) NOT NULL REFERENCES scheduler.clinics(clinic_id),
+        criado_por VARCHAR(255),
+        texto TEXT NOT NULL,
+        datas TEXT[] NOT NULL DEFAULT '{}',
+        bot_conduz BOOLEAN NOT NULL DEFAULT TRUE,
+        criterios JSONB NOT NULL DEFAULT '{}',
+        status VARCHAR(20) NOT NULL DEFAULT 'ENVIANDO'
+            CHECK (status IN ('ENVIANDO', 'PAUSADO', 'CONCLUIDO', 'CANCELADO')),
+        motivo_da_pausa TEXT,
+        total INTEGER NOT NULL DEFAULT 0,
+        criado_em TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        concluido_em TIMESTAMPTZ
+    )""",
+    "CREATE INDEX IF NOT EXISTS idx_disparos_clinica ON scheduler.disparos(clinic_id, criado_em DESC)",
+    # ENVIANDO e o estado intermediario entre reivindicar e enviar: protege
+    # duas rodadas sobrepostas de mandar para a mesma pessoa.
+    """CREATE TABLE IF NOT EXISTS scheduler.disparo_destinatarios (
+        id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+        disparo_id UUID NOT NULL REFERENCES scheduler.disparos(id) ON DELETE CASCADE,
+        patient_id UUID NOT NULL REFERENCES scheduler.patients(id),
+        phone VARCHAR(20) NOT NULL,
+        nome VARCHAR(255),
+        origem VARCHAR(10) NOT NULL DEFAULT 'filtro' CHECK (origem IN ('filtro', 'manual', 'selecao')),
+        status VARCHAR(12) NOT NULL DEFAULT 'PENDENTE'
+            CHECK (status IN ('PENDENTE', 'ENVIANDO', 'ENVIADO', 'FALHOU', 'PULADO')),
+        motivo TEXT,
+        message_id UUID,
+        provider_message_id VARCHAR(100),
+        reivindicado_em TIMESTAMPTZ,
+        enviado_em TIMESTAMPTZ,
+        entrega VARCHAR(16) CHECK (entrega IN ('ENTREGUE', 'LIDA', 'SEM_CONFIRMACAO')),
+        entrega_em TIMESTAMPTZ,
+        UNIQUE (disparo_id, patient_id)
+    )""",
+    "CREATE INDEX IF NOT EXISTS idx_disparo_dest_status ON scheduler.disparo_destinatarios(disparo_id, status)",
 ]
 
 

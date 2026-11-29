@@ -20,6 +20,8 @@ export const ROTAS_DO_STAFF = [
   '/pacientes',
   // Fila semanal da recepção (PRD 057); o backend abriu crm.ler e crm.escrever.
   '/crm',
+  // Disparo da agenda (PRD 071): o backend abriu pacientes.ler e pacientes.escrever.
+  '/disparos',
 ] as const
 
 /** Para onde o STAFF vai quando entra, ou quando tenta uma rota fechada. */
@@ -48,6 +50,11 @@ export function podeVer(acesso: AcessoDoUsuario, caminho: string): boolean {
    * aqui trancaria a funcionária fora do próprio trabalho.
    */
   if (caminho === '/pacientes' && !acesso.permissoes.see_patient_list) {
+    return false
+  }
+  // O disparo é a lista de pacientes em outra forma: quem não vê a lista não
+  // monta a prévia nem lê quem recebeu.
+  if (casa(caminho, '/disparos') && !acesso.permissoes.see_patient_list) {
     return false
   }
 

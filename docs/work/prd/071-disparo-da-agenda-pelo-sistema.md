@@ -300,5 +300,5 @@ mudar.
 
 - [x] Pendente
 - [x] Spec gerada: `spec/071-disparo-da-agenda-pelo-sistema.md`
-- [ ] Implementado em: (data)
-- [ ] Registrado em `TASKS_LOG.md`
+- [x] Implementado em: 2026-11-28, em DEV (scheduler layer 235, migration aplicada; disparo de lista fixa com o cadastro do André saiu em menos de 10 s e fechou CONCLUIDO). Prod: 2026-11-29, layer 188, migration aplicada, stack em 452/500; processador rodando a cada 2 min sem disparo aberto; prévia da Essência 13 aptas de 367 (296 com mensagem recente, 54 com sessão futura, 2 silenciadas, 2 telefone inválido), Nobre 23 de 23. Painel sobe pela Vercel no merge do PR #293.
+- [x] Registrado em `TASKS_LOG.md`

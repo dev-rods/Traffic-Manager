@@ -943,3 +943,84 @@ export interface EdicaoDoRegistro {
 export interface TrilhaDeEdicoes {
   history: EdicaoDoRegistro[]
 }
+
+// ── Disparo da agenda (PRD 071) ─────────────────────────────────
+export type DisparoStatus = 'ENVIANDO' | 'PAUSADO' | 'CONCLUIDO' | 'CANCELADO'
+export type DestinatarioStatus = 'PENDENTE' | 'ENVIANDO' | 'ENVIADO' | 'FALHOU' | 'PULADO'
+export type EntregaDoDisparo = 'ENTREGUE' | 'LIDA' | 'SEM_CONFIRMACAO'
+export type OrigemDoDestinatario = 'filtro' | 'manual' | 'selecao'
+
+export interface CriteriosDoDisparo {
+  dias_sem_mensagem: number
+  incluir_com_sessao_futura: boolean
+  so_quem_ja_fez_sessao: boolean
+  ultima_visita_ate: string | null
+}
+
+/** Uma paciente na prévia: apta (motivo null) ou excluída com o motivo. */
+export interface PessoaDaPrevia {
+  id: string
+  name: string | null
+  phone: string
+  ultima: string | null
+  proxima: string | null
+  last_message_at: string | null
+  motivo: string | null
+  /** Só na busca: silenciada e telefone inválido nunca entram. */
+  pode_entrar?: boolean
+}
+
+export interface PreviaDoDisparo {
+  aptas: PessoaDaPrevia[]
+  excluidas: Record<string, PessoaDaPrevia[]>
+  totais: Record<string, number>
+  criterios: CriteriosDoDisparo
+}
+
+export interface DestinatarioDoDisparo {
+  id: string
+  patient_id: string
+  phone: string
+  nome: string | null
+  origem: OrigemDoDestinatario
+  status: DestinatarioStatus
+  motivo: string | null
+  provider_message_id: string | null
+  enviado_em: string | null
+  entrega: EntregaDoDisparo | null
+  entrega_em: string | null
+}
+
+export interface Disparo {
+  id: string
+  clinic_id: string
+  criado_por: string | null
+  texto: string
+  datas: string[]
+  bot_conduz: boolean
+  criterios: CriteriosDoDisparo
+  status: DisparoStatus
+  motivo_da_pausa: string | null
+  total: number
+  criado_em: string
+  concluido_em: string | null
+  enviados: number
+  falhas: number
+  pulados: number
+  pendentes: number
+  entregues: number
+  sem_confirmacao: number
+  /** Só quando a clínica está na janela de silêncio: quando volta a enviar. */
+  retoma_em?: string
+  destinatarios?: DestinatarioDoDisparo[]
+}
+
+export interface CriarDisparoPayload {
+  texto: string
+  datas: string[]
+  botConduz: boolean
+  criterios: CriteriosDoDisparo
+  destinatarios: { patientId: string; origem: OrigemDoDestinatario }[]
+}
+
+export type AcaoDoDisparo = 'pausar' | 'retomar' | 'cancelar'
