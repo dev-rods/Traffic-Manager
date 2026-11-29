@@ -176,7 +176,7 @@ export function DisparoPage() {
                 aria-pressed={filtro === key}
                 onClick={() => setFiltro(key)}
                 className={[
-                  'rounded-md px-3 py-1.5 text-sm transition-colors min-h-11 sm:min-h-0',
+                  'rounded-md px-3 py-1.5 text-sm transition-colors min-h-11 sm:min-h-0 whitespace-nowrap',
                   filtro === key ? 'bg-gray-800 text-white' : 'text-gray-600 hover:bg-gray-100',
                 ].join(' ')}
               >
@@ -227,14 +227,16 @@ function LinhaDaPessoa({ d }: { d: DestinatarioDoDisparo }) {
   const status = rotuloDoDestinatario(d.status)
   return (
     <tr>
-      <td className="px-4 py-2.5">
+      {/* Largura mínima e telefone sem quebra: no celular a coluna
+          espremia o nome palavra por palavra. A tabela rola na horizontal. */}
+      <td className="px-4 py-2.5 min-w-[12rem]">
         <p className="text-gray-800">{d.nome ?? 'Sem nome'}</p>
-        <p className="text-xs text-gray-400">{formatPhone(d.phone)}</p>
+        <p className="text-xs text-gray-400 whitespace-nowrap">{formatPhone(d.phone)}</p>
       </td>
       <td className="px-4 py-2.5"><Badge variant={status.variant}>{status.label}</Badge></td>
       <td className="px-4 py-2.5 text-gray-600">{rotuloDoMotivo(d.motivo)}</td>
-      <td className="px-4 py-2.5 text-gray-600">{rotuloDaEntrega(d.entrega)}</td>
-      <td className="px-4 py-2.5 text-gray-600">{d.enviado_em ? formatTime(d.enviado_em) : ''}</td>
+      <td className="px-4 py-2.5 text-gray-600 whitespace-nowrap">{rotuloDaEntrega(d.entrega)}</td>
+      <td className="px-4 py-2.5 text-gray-600 whitespace-nowrap">{d.enviado_em ? formatTime(d.enviado_em) : ''}</td>
     </tr>
   )
 }
