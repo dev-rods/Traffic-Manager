@@ -41,7 +41,9 @@ pode ser afetado por mudanças daqui.
   backend, e "Recomeçar" volta com o `anamnesisPrefill`), `ConsentStartStep`
   ("Preparando o documento": cria o envelope com os dados conferidos) e
   `ConsentSignStep` (widget embedded da ClickSign, `lib/clicksignWidget.ts`:
-  código no WhatsApp e assinatura manuscrita na tela). Termo e ficha são um
+  código no WhatsApp, ou por e-mail quando o celular de quem assina é de
+  fora do Brasil (PRD 073, `codeChannel`), e assinatura manuscrita na
+  tela). Termo e ficha são um
   documento só, compilado no modelo da ClickSign. Quem decide "precisa
   assinar" é o backend (`consentRequired` na resposta de `confirm`); o iPad
   nunca pula o termo, só a recepção dispensa pelo painel. O "assinado" vem do

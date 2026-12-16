@@ -19,12 +19,28 @@ import os
 from datetime import date, datetime
 from typing import Dict, NamedTuple, Optional
 
+from src.utils.phone import is_valid_br_phone
+
 # Estado do envelope no NOSSO vocabulário (coluna patient_consents.status).
 ASSINANDO = "SIGNING"
 ASSINADO = "SIGNED"
 CANCELADO = "CANCELLED"
 EXPIRADO = "EXPIRED"
 PAPEL = "PAPER"
+
+# Por onde a ClickSign manda o código de assinatura. Mesmos nomes do `auth`
+# dela e do `codeChannel` que a tela do check-in recebe.
+WHATSAPP = "whatsapp"
+EMAIL = "email"
+
+
+def canal_do_codigo(telefone: Optional[str]) -> str:
+    """Celular brasileiro recebe o código pelo WhatsApp; qualquer outro, por
+    e-mail (PRD 073). A ClickSign não entrega código a número de fora do
+    Brasil, nem por WhatsApp nem por SMS (resposta do suporte em
+    15/12/2026); evidências lá são cumulativas, então é um canal só por
+    signatário. Sem telefone também é e-mail: não há para onde mandar."""
+    return WHATSAPP if is_valid_br_phone(telefone or "") else EMAIL
 
 
 class AssinaturaIndisponivel(Exception):

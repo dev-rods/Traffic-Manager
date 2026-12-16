@@ -5,6 +5,7 @@ duas", e é de ADMIN com motivo (PRD 056). STAFF leva 403; ADMIN sem motivo,
 """
 import json
 import unittest
+from datetime import date
 from unittest import mock
 
 from src.services.appointment_service import OutraSessaoFutura, SessaoNoMesmoMes
@@ -65,10 +66,14 @@ class TestCriarPeloPainel(unittest.TestCase):
         service = servico or mock.MagicMock()
         if servico is None:
             service.create_appointment.return_value = {"id": "ap1"}
+        # STAFF só agenda dentro da janela a partir de hoje: fixa o hoje
+        # perto da data de BASE, senão o teste quebra quando ela fica no
+        # passado (aconteceu em 15/12/2026).
         with mock.patch.object(modulo, "require_acesso", return_value=(identidade, None)), \
              mock.patch.object(modulo, "PostgresService"), \
              mock.patch.object(modulo, "AppointmentService", _duble(service)), \
-             mock.patch.object(modulo, "_serialize_row", side_effect=lambda r: r):
+             mock.patch.object(modulo, "_serialize_row", side_effect=lambda r: r), \
+             mock.patch("src.utils.acesso.hoje_na_clinica", return_value=date(2026, 11, 27)):
             return modulo.handler(evento, None), service
 
     def test_conflito_vira_409_com_a_existente(self):

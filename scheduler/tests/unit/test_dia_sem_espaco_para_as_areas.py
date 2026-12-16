@@ -65,6 +65,12 @@ class Base(unittest.TestCase):
         relogio = mock.patch("src.services.availability_engine.relogio.hoje_na_clinica", return_value=HOJE)
         relogio.start()
         self.addCleanup(relogio.stop)
+        # `get_time_slots` recusa data passada pelo relógio de verdade: sem
+        # fixar o hoje aqui, o teste passou a quebrar quando 08/12/2026 ficou
+        # para trás (15/12/2026).
+        hoje_das_tools = mock.patch("src.services.ai_tools.hoje_brt", return_value=HOJE)
+        hoje_das_tools.start()
+        self.addCleanup(hoje_das_tools.stop)
 
 
 class TestEngine(Base):

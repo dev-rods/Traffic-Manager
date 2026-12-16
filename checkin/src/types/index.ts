@@ -114,6 +114,9 @@ export interface ConsentPrefill {
 
 export type ConsentStatus = 'NOT_REQUIRED' | 'SIGNING' | 'SIGNED' | 'CANCELLED' | 'EXPIRED'
 
+/** Por onde a ClickSign manda o código de assinatura (PRD 073): WhatsApp para celular brasileiro, e-mail para os outros. */
+export type CodeChannel = 'whatsapp' | 'email'
+
 export interface Consent {
   id: string | null
   status: ConsentStatus
@@ -123,6 +126,7 @@ export interface Consent {
   // Termo de teste (sandbox ou simulado): sem valor jurídico, a tela marca.
   test: boolean
   canSimulate: boolean
+  codeChannel: CodeChannel
   signedAt: string | null
 }
 

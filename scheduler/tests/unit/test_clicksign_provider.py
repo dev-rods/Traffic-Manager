@@ -13,13 +13,16 @@ from datetime import date, datetime, timedelta, timezone
 from unittest import mock
 
 from src.providers import signature_provider as sp
-from src.providers.clicksign_provider import ClicksignProvider, REQUISITOS_DE_EVIDENCIA
+from src.providers.clicksign_provider import ClicksignProvider
 from src.providers.signature_provider import (
     ASSINADO, ASSINANDO, CANCELADO, EXPIRADO, AssinaturaIndisponivel, ErroDoProvedor, Signatario,
+    canal_do_codigo,
 )
 
 SIGNATARIA = Signatario(nome="Ana Souza", cpf="52998224725", nascimento=date(1990, 5, 1),
                         telefone="5511999990000", email="ana@example.com")
+# Número dos EUA como o backend grava (sem o +, PRD 033/067).
+ESTRANGEIRA = SIGNATARIA._replace(telefone="12025550147")
 # Relativo a hoje: uma data fixa no passado faria `consulta` responder EXPIRED.
 PRAZO = (datetime.now(timezone(timedelta(hours=-3))) + timedelta(days=30)).replace(microsecond=0)
 
@@ -94,9 +97,9 @@ class Base(unittest.TestCase):
         self.chamadas.append(("DOWNLOAD", url, None))
         return resposta(json=None, content=b"%PDF-" + url.encode())
 
-    def cria(self):
+    def cria(self, signataria=SIGNATARIA):
         return self.clicksign.cria_termo("tpl-1", "TCLE.docx", {"nome_completo": "Ana Souza"},
-                                         SIGNATARIA, "clinica/appt-1", PRAZO)
+                                         signataria, "clinica/appt-1", PRAZO)
 
 
 class TestCriaTermo(Base):
@@ -109,7 +112,7 @@ class TestCriaTermo(Base):
         # Ativa e, por último, confere que o documento foi processado.
         self.assertEqual(caminhos[-2:], [("PATCH", "/envelopes/env-1"), ("GET", "/envelopes/env-1/documents/doc-1")])
         requisitos = [j for m, c, j in self.chamadas if c == "/envelopes/env-1/requirements"]
-        self.assertEqual(len(requisitos), 1 + len(REQUISITOS_DE_EVIDENCIA))
+        self.assertEqual(len(requisitos), 3)  # agree + código + desenhada
 
     def test_envelope_em_portugues_fecha_sozinho_e_com_prazo(self):
         self.cria()
@@ -145,10 +148,28 @@ class TestCriaTermo(Base):
         requisitos = [j["data"] for m, c, j in self.chamadas if c == "/envelopes/env-1/requirements"]
         self.assertEqual(requisitos[0]["attributes"], {"action": "agree", "role": "sign"})
         auths = [r["attributes"]["auth"] for r in requisitos[1:]]
-        self.assertEqual(tuple(auths), REQUISITOS_DE_EVIDENCIA)
+        self.assertEqual(auths, ["whatsapp", "handwritten"])
         for r in requisitos:
             self.assertEqual(r["relationships"]["document"]["data"], {"type": "documents", "id": "doc-1"})
             self.assertEqual(r["relationships"]["signer"]["data"], {"type": "signers", "id": "sig-1"})
+
+    def test_celular_de_fora_do_brasil_recebe_o_codigo_por_email(self):
+        """PRD 073: a ClickSign não entrega código a número internacional.
+        O signatário vai sem celular e a evidência é `email`."""
+        self.cria(ESTRANGEIRA)
+        s = self.chamadas[2][2]["data"]["attributes"]
+        self.assertNotIn("phone_number", s)
+        self.assertEqual(s["email"], "ana@example.com")
+        requisitos = [j["data"] for m, c, j in self.chamadas if c == "/envelopes/env-1/requirements"]
+        self.assertEqual([r["attributes"]["auth"] for r in requisitos[1:]], ["email", "handwritten"])
+
+    def test_canal_do_codigo(self):
+        self.assertEqual(canal_do_codigo("5511999990000"), "whatsapp")
+        self.assertEqual(canal_do_codigo("11999990000"), "whatsapp")
+        self.assertEqual(canal_do_codigo("12025550147"), "email")
+        self.assertEqual(canal_do_codigo("351912345678"), "email")
+        self.assertEqual(canal_do_codigo(""), "email")
+        self.assertEqual(canal_do_codigo(None), "email")
 
     def test_ativa_por_patch_running(self):
         self.cria()

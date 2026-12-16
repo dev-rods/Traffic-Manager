@@ -16,8 +16,11 @@ import {
   onlyDigits,
 } from '@/utils/format'
 import {
-  BRASIL, OUTRO, formataNumero, limiteDeDigitos, montaTelefone, numeroValido, paisDoNumero, placeholderDoNumero,
+  BRASIL, OUTRO, canalDoCodigo, formataNumero, limiteDeDigitos, montaTelefone, numeroValido, paisDoNumero,
+  placeholderDoNumero,
 } from '@/utils/ddi'
+
+const CODIGO_NESTE_EMAIL = 'O código de assinatura chega neste e-mail. Confira antes de seguir.'
 
 interface ConsentDataStepProps {
   appointment: CheckinAppointment
@@ -76,6 +79,10 @@ export function ConsentDataStep({ appointment, onContinue, onRestart, etapa }: C
   const [guardianPais, setGuardianPais] = useState(() => paisDoNumero(prefill?.guardian?.phone).pais)
   const [guardianDdiLivre, setGuardianDdiLivre] = useState('')
   const guardianDdi = guardianPais === OUTRO ? onlyDigits(guardianDdiLivre) : guardianPais
+  // Por onde o código de assinatura chega (PRD 073): a paciente assina com o
+  // celular da sessão; o responsável, com o que digita aqui.
+  const codigoDaPacientePorEmail = canalDoCodigo(paisDoNumero(prefill?.phone).pais) === 'email'
+  const codigoDoResponsavelPorEmail = canalDoCodigo(guardianDdi) === 'email'
   const [useKnownCpf, setUseKnownCpf] = useState(prefill?.cpfKnown ?? false)
   const [image, setImage] = useState<boolean | null>(null)
   const [touched, setTouched] = useState(false)
@@ -207,7 +214,7 @@ export function ConsentDataStep({ appointment, onContinue, onRestart, etapa }: C
           autoComplete="off"
           autoCapitalize="none"
           placeholder="voce@exemplo.com"
-          hint="Você recebe a cópia assinada por e-mail."
+          hint={codigoDaPacientePorEmail ? CODIGO_NESTE_EMAIL : 'Você recebe a cópia assinada por e-mail.'}
           error={show('email')}
         />
       </div>
@@ -279,7 +286,11 @@ export function ConsentDataStep({ appointment, onContinue, onRestart, etapa }: C
             inputMode="tel"
             autoComplete="off"
             placeholder={guardianDdi === BRASIL ? '(11) 99999-9999' : placeholderDoNumero(guardianDdi)}
-            hint="O código de assinatura chega neste WhatsApp."
+            hint={
+              codigoDoResponsavelPorEmail
+                ? 'Fora do Brasil o código de assinatura vai por e-mail.'
+                : 'O código de assinatura chega neste WhatsApp.'
+            }
             error={show('guardianPhone')}
           />
           <TextField
@@ -291,6 +302,7 @@ export function ConsentDataStep({ appointment, onContinue, onRestart, etapa }: C
             autoComplete="off"
             autoCapitalize="none"
             placeholder="responsavel@exemplo.com"
+            hint={codigoDoResponsavelPorEmail ? CODIGO_NESTE_EMAIL : undefined}
             error={show('guardianEmail')}
           />
         </div>
