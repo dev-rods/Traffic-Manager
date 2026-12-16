@@ -129,3 +129,4 @@ com "Assinar".
 ## Status (preencher após conclusão)
 
 - 15/12/2026: PRD e Spec escritos; sonda no sandbox aprovada; implementação na branch `feat/073-codigo-por-email-para-celular-estrangeiro`.
+- 16/12/2026: PR #294 mergeado. Dev: scheduler layer 236, checkin-dev publicado, E2E pelo backend real com paciente fictícia dos EUA (termo `codeChannel: email`, widget com `federal_data, agree, handwritten, email`), dados de teste removidos. Prod: scheduler layer 189 (452/500), checkin-prod publicado e bundle conferido em `documentos.nobrelaser.com.br`. **EM PROD.**
