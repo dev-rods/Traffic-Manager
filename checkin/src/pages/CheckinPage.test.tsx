@@ -71,6 +71,7 @@ function consent(over: Partial<Consent> = {}): Consent {
     widgetEndpoint: '',
     test: true,
     canSimulate: true,
+    codeChannel: 'whatsapp',
     signedAt: null,
     ...over,
   }
@@ -661,6 +662,43 @@ describe('Check-in', () => {
       'ap-ana',
       expect.objectContaining({ guardian: expect.objectContaining({ phone: '+351912345678' }) })
     )
+  })
+
+  it('termo: responsável de fora do Brasil é avisado que o código vai por e-mail (PRD 073)', async () => {
+    withConsent({ name: 'Bia Souza', birthDate: '2010-06-01', isMinor: true })
+    renderPage()
+    await login()
+    await screen.findByRole('heading', { name: 'Responsável legal' })
+    expect(screen.getByText('O código de assinatura chega neste WhatsApp.')).toBeInTheDocument()
+    await userEvent.selectOptions(screen.getByLabelText('País do celular do responsável'), '351')
+    expect(screen.getByText('Fora do Brasil o código de assinatura vai por e-mail.')).toBeInTheDocument()
+    expect(
+      screen.getByText('O código de assinatura chega neste e-mail. Confira antes de seguir.')
+    ).toBeInTheDocument()
+  })
+
+  it('termo: paciente com celular de fora assina com código por e-mail (PRD 073)', async () => {
+    withConsent({ phone: '12025550147' })
+    vi.mocked(checkinService.startConsent).mockResolvedValue(
+      consent({ canSimulate: false, widgetEndpoint: 'https://sandbox.clicksign.com', codeChannel: 'email' })
+    )
+    vi.mocked(checkinService.consent).mockResolvedValue(
+      consent({ canSimulate: false, codeChannel: 'email' })
+    )
+    renderPage()
+    await login()
+    await screen.findByRole('heading', { name: 'Termo de consentimento' })
+    expect(
+      screen.getByText('O código de assinatura chega neste e-mail. Confira antes de seguir.')
+    ).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('radio', { name: 'Autorizo' }))
+    await userEvent.click(
+      screen.getByRole('button', { name: 'Continuar para a ficha de anamnese' })
+    )
+    await screen.findByRole('heading', { name: 'Assine o termo' })
+    expect(screen.getByText(/código que chegou no seu e-mail/)).toBeInTheDocument()
+    expect(screen.getByText(/caixa de spam/)).toBeInTheDocument()
+    expect(screen.queryByText(/WhatsApp/)).not.toBeInTheDocument()
   })
 
   it('termo: clínica sem responsável cadastrada manda chamar a recepção', async () => {

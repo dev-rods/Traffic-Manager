@@ -6,9 +6,10 @@ Criar um termo é uma sequência de cinco chamadas, que a API impõe:
 
 1. envelope (a "pasta" do processo);
 2. documento gerado do MODELO `.docx` com as variáveis (`template.data`);
-3. signatário (nome, e-mail, celular, CPF, nascimento);
+3. signatário (nome, e-mail, CPF, nascimento; celular só se for brasileiro);
 4. requisitos: qualificação (`agree`/`sign`) e as evidências de
-   `REQUISITOS_DE_EVIDENCIA` (`whatsapp` e `handwritten`);
+   `evidencias(canal)`: código pelo canal (`whatsapp` para celular
+   brasileiro, `email` para os outros, PRD 073) e `handwritten`;
 5. ativação (`status: running`).
 
 Se qualquer passo depois do 1 falhar, o envelope é cancelado antes de relançar:
@@ -31,6 +32,9 @@ Decisões que a API impõe:
 - O arquivo assinado vem em `links.files.signed` do documento (o original em
   `links.files.original`); a doc antiga fala em `signed_file_url`. Lemos os
   dois.
+- Código a número de fora do Brasil ela não entrega (suporte, 15/12/2026).
+  Signatário sem `phone_number` é aceito (volta `null`) e `email` +
+  `handwritten` ativam e abrem no widget: sondado no sandbox em 15/12/2026.
 """
 import logging
 import time
@@ -40,8 +44,8 @@ from typing import Any, Dict, Optional, Tuple
 import requests
 
 from src.providers.signature_provider import (
-    ASSINADO, ASSINANDO, CANCELADO, EXPIRADO, ErroDoProvedor, Signatario, SignatureProvider,
-    TermoCriado,
+    ASSINADO, ASSINANDO, CANCELADO, EXPIRADO, WHATSAPP, ErroDoProvedor, Signatario, SignatureProvider,
+    TermoCriado, canal_do_codigo,
 )
 
 logger = logging.getLogger(__name__)
@@ -51,14 +55,19 @@ TIMEOUT = 20
 # muda ~9 s depois do `created`, medido em 05/11/2026). O widget aberto antes
 # disso mostra o termo quebrado. `cria_termo` espera até aqui.
 ESPERA_DOCUMENTO_S = 20
-# O que a signatária prova dentro do widget: token no WhatsApp e assinatura
-# desenhada na tela (decisão 2 do PRD 036). O widget embedded do v3 carrega
-# pelo id do signatário SEM `embedded_signature`: conferido em 05/11/2026 num
-# Chromium headless (documento renderizado, botão "Assinar"). Com
-# `embedded_signature` o widget da ClickSign quebra com "ERRO 500" na tela,
-# e a API recusa combiná-lo com qualquer outra evidência. Registrado em
+# O que a signatária prova dentro do widget: token pelo canal (WhatsApp ou
+# e-mail, ver `canal_do_codigo`) e assinatura desenhada na tela (decisão 2
+# do PRD 036). O widget embedded do v3 carrega pelo id do signatário SEM
+# `embedded_signature`: conferido em 05/11/2026 num Chromium headless
+# (documento renderizado, botão "Assinar"). Com `embedded_signature` o widget
+# da ClickSign quebra com "ERRO 500" na tela, e a API recusa combiná-lo com
+# qualquer outra evidência. Registrado em
 # tests/integration/036-termo-de-consentimento.md.
-REQUISITOS_DE_EVIDENCIA = ("whatsapp", "handwritten")
+ASSINATURA_DESENHADA = "handwritten"
+
+
+def evidencias(canal: str) -> Tuple[str, str]:
+    return (canal, ASSINATURA_DESENHADA)
 
 STATUS = {
     "running": ASSINANDO,
@@ -157,28 +166,32 @@ class ClicksignProvider(SignatureProvider):
                                     }))
             document_id = documento["data"]["id"]
 
+            canal = canal_do_codigo(signatario.telefone)
+            atributos = {
+                "name": signatario.nome,
+                "email": signatario.email,
+                "has_documentation": True,
+                "documentation": _formata_cpf(signatario.cpf),
+                "birthday": signatario.nascimento.isoformat(),
+                # Convite e lembrete não: a assinatura é no iPad, agora.
+                # A cópia assinada vai por e-mail (decisão 8 do PRD).
+                "communicate_events": {
+                    "signature_request": "none",
+                    "signature_reminder": "none",
+                    "document_signed": "email",
+                },
+            }  # type: Dict[str, Any]
+            if canal == WHATSAPP:
+                # Número de fora não entra: a ClickSign não o usa e pode recusar.
+                atributos["phone_number"] = _celular_nacional(signatario.telefone)
             signer = self._chama("POST", "/envelopes/{}/signers".format(envelope_id),
-                                 self._dado("signers", {
-                                     "name": signatario.nome,
-                                     "email": signatario.email,
-                                     "phone_number": _celular_nacional(signatario.telefone),
-                                     "has_documentation": True,
-                                     "documentation": _formata_cpf(signatario.cpf),
-                                     "birthday": signatario.nascimento.isoformat(),
-                                     # Convite e lembrete não: a assinatura é no iPad, agora.
-                                     # A cópia assinada vai por e-mail (decisão 8 do PRD).
-                                     "communicate_events": {
-                                         "signature_request": "none",
-                                         "signature_reminder": "none",
-                                         "document_signed": "email",
-                                     },
-                                 }))
+                                 self._dado("signers", atributos))
             signer_id = signer["data"]["id"]
 
             relacoes = {"document": ("documents", document_id), "signer": ("signers", signer_id)}
             self._chama("POST", "/envelopes/{}/requirements".format(envelope_id),
                         self._dado("requirements", {"action": "agree", "role": "sign"}, relacoes))
-            for auth in REQUISITOS_DE_EVIDENCIA:
+            for auth in evidencias(canal):
                 self._chama("POST", "/envelopes/{}/requirements".format(envelope_id),
                             self._dado("requirements", {"action": "provide_evidence", "auth": auth}, relacoes))
 

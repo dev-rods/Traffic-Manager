@@ -399,6 +399,7 @@ class TestInicia(Base):
         self.assertEqual(c["widgetEndpoint"], "https://sandbox.clicksign.com")
         self.assertTrue(c["test"])
         self.assertFalse(c["canSimulate"])
+        self.assertEqual(c["codeChannel"], "whatsapp")
         template, filename, dados, signatario, referencia, prazo = self.prov.criados[0]
         self.assertEqual(template, "tpl-1")
         self.assertEqual(filename, "TCLE-2026-11-bbbbbbbb.docx")
@@ -472,6 +473,16 @@ class TestInicia(Base):
         self.assertEqual(signatario.telefone, "5511988887777")
         self.assertEqual(self.db.termos[c["id"]]["signer_kind"], "GUARDIAN")
         self.assertEqual(self.db.responsaveis[PAC_MENOR]["cpf"], CPF_RESP)
+        self.assertEqual(c["codeChannel"], "whatsapp")
+
+    def test_responsavel_de_fora_do_brasil_recebe_o_codigo_por_email(self):
+        """PRD 073: o canal segue o celular de QUEM ASSINA, aqui o responsável."""
+        resp = dict(RESPONSAVEL, phone="+351912345678")
+        dados = dict(DADOS, fullName="Bia Souza", birthDate="2010-06-01", guardian=resp)
+        c = self.inicia(APPT_MENOR, dados)
+        _, _, _, signatario, _, _ = self.prov.criados[0]
+        self.assertEqual(signatario.telefone, "351912345678")
+        self.assertEqual(c["codeChannel"], "email")
 
     def test_responsavel_com_o_mesmo_cpf_da_menor_e_invalido(self):
         dados = dict(DADOS, fullName="Bia Souza", birthDate="2010-06-01", guardian=dict(RESPONSAVEL, cpf=CPF_OK))

@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import { BRASIL, OUTRO, PAISES, ddiValido, formataNumero, montaTelefone, numeroValido, paisDoNumero, placeholderDoNumero } from './ddi'
+import {
+  BRASIL, OUTRO, PAISES, canalDoCodigo, ddiValido, formataNumero, montaTelefone, numeroValido, paisDoNumero,
+  placeholderDoNumero,
+} from './ddi'
 
 describe('código do país (25/11/2026)', () => {
   it('Brasil é o primeiro da lista e segue a regra do celular brasileiro', () => {
@@ -51,5 +54,13 @@ describe('país de um número gravado (PRD 067)', () => {
     expect(paisDoNumero('4512345678')).toEqual({ pais: BRASIL, ddiLivre: '', digits: '4512345678' })
     expect(paisDoNumero('+4512345678')).toEqual({ pais: OUTRO, ddiLivre: '', digits: '4512345678' })
     expect(paisDoNumero(null)).toEqual({ pais: BRASIL, ddiLivre: '', digits: '' })
+  })
+
+  it('código de assinatura: WhatsApp só no Brasil, e-mail fora (PRD 073)', () => {
+    expect(canalDoCodigo(BRASIL)).toBe('whatsapp')
+    expect(canalDoCodigo('+55')).toBe('whatsapp')
+    expect(canalDoCodigo('1')).toBe('email')
+    expect(canalDoCodigo('351')).toBe('email')
+    expect(canalDoCodigo('')).toBe('email')
   })
 })

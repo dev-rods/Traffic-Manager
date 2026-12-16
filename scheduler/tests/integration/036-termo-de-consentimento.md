@@ -66,6 +66,27 @@ partir de `BOOKING_VERIFICATION_SECRET` e abre o widget headless).
 | Nome editado na tela de dados não entrou no termo | O termo SIGNING ≤ 24 h era reaproveitado sem olhar os dados. Corrigido em 05/11: `inicia` só reaproveita se `patient_snapshot` (paciente, responsável) e `image_authorized` baterem com o que a pessoa acabou de confirmar; senão descarta (EXPIRED + cancela o envelope) e cria outro |
 | Tela "Assine o termo" cortada | Era layout nosso, não o sandbox: o iframe da ClickSign vem com `height: 100%` e precisa de pai com altura definida; em paisagem a página rolava e o PDF encolhia. Agora o passo trava a página em `h-dvh`, o iframe preenche o viewport e há "Tela cheia" (overlay sem remontar o iframe) |
 
+## Celular de fora do Brasil: código por e-mail (PRD 073, 15/12/2026)
+
+A ClickSign não entrega código a número internacional, nem por WhatsApp nem
+por SMS (resposta do suporte). `canal_do_codigo` em
+`src/providers/signature_provider.py` decide por signatário: brasileiro =
+`whatsapp`, resto = `email`; o provedor omite `phone_number` fora do
+`whatsapp` e a tela recebe `codeChannel`.
+
+Sondado no sandbox com dados fictícios (número dos EUA 2025550147):
+
+| Ponto | Resultado |
+|---|---|
+| Signatário sem `phone_number` | Aceito; a API devolve `phone_number: null` (envelope `7b96ea6e`) |
+| Requisitos `email` + `handwritten` | Aceitos; envelope ativa (`running`) |
+| Widget embedded, pelo provedor real (`cria_termo`) | Renderiza com "Assinar"; `/steps` devolve `federal_data, agree, handwritten, email` (envelope `8c9c23fc`) |
+| Responsável de menor com `+351...` | Antes do 073 o backend recusava "Informe o celular do responsável": validava depois de tirar o `+`. Corrigido em `_pessoa` (valida o bruto) |
+
+Os dois envelopes de sonda vencem sozinhos em 1 dia (`deadline_at`).
+Repetir: `scratchpad/sonda_073_provider.py [telefone]` desta sessão (chave do
+SSM de dev, nunca impressa).
+
 ## Pendências a confirmar no E2E (o código já lê os dois jeitos)
 
 3. **Formato do webhook v3.** `aplica_evento` lê `event.name` (ou `event.type`,

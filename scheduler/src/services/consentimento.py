@@ -41,7 +41,7 @@ from psycopg2.extras import Json
 
 from src.providers.signature_provider import (
     ASSINADO, ASSINANDO, CANCELADO, EXPIRADO, PAPEL, ErroDoProvedor, Signatario, SignatureProvider,
-    termo_de_teste,
+    canal_do_codigo, termo_de_teste,
 )
 from src.services import anamnese, documentos_s3, relogio
 from src.services.anamnese import AnamneseInvalida  # noqa: F401  (re-exportado para o handler)
@@ -361,6 +361,8 @@ def _para_tela(row: Dict, provider: Optional[SignatureProvider]) -> Dict[str, An
         "widgetEndpoint": provider.widget_endpoint if provider else "",
         "test": termo_de_teste(row.get("provider")),
         "canSimulate": bool(provider and provider.pode_simular and row.get("provider") == provider.nome),
+        # Por onde o código de assinatura chega a quem assina (PRD 073).
+        "codeChannel": canal_do_codigo(row.get("signer_phone")),
         "signedAt": _iso(row.get("signed_at")),
     }
 
@@ -382,8 +384,12 @@ def _pessoa(dados: Dict, rotulo: str, exige_telefone: bool) -> Dict[str, Any]:
         raise ConsentimentoInvalido("Informe um e-mail válido {}.".format(rotulo))
     pessoa = {"nome": nome, "cpf": cpf, "nascimento": nascimento, "email": email, "telefone": None}
     if exige_telefone:
-        telefone = normalize_phone(str(dados.get("phone") or ""))
-        if not telefone or not is_valid_phone(telefone):
+        # Valida o que veio da tela, com o `+` do número estrangeiro: depois
+        # de normalizado (sem o `+`) um celular de fora seria lido como
+        # brasileiro inválido e o responsável de fora não passaria (PRD 073).
+        bruto = str(dados.get("phone") or "")
+        telefone = normalize_phone(bruto)
+        if not telefone or not is_valid_phone(bruto):
             raise ConsentimentoInvalido("Informe o celular {}.".format(rotulo))
         pessoa["telefone"] = telefone
     return pessoa

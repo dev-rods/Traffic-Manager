@@ -20,7 +20,8 @@ const CONTAINER_ID = 'clicksign-widget'
 
 /**
  * Segunda tela do termo (PRD 036): o widget embedded da ClickSign, onde a
- * paciente lê, recebe o código no WhatsApp e assina na tela. Quem confirma a
+ * paciente lê, recebe o código (WhatsApp, ou e-mail quando o celular é de
+ * fora do Brasil, PRD 073) e assina na tela. Quem confirma a
  * assinatura é o backend (webhook ou consulta a cada 3 s); o evento `signed`
  * do widget só apressa a consulta. No simulado (dev sem chave) não há widget,
  * só o botão de simular.
@@ -49,6 +50,9 @@ export function ConsentSignStep({
   }, [consent, onSigned])
 
   const useWidget = !created.canSimulate && Boolean(created.signerId && created.widgetEndpoint)
+  const porEmail = created.codeChannel === 'email'
+  const canal = porEmail ? 'e-mail' : 'WhatsApp'
+  const spam = porEmail ? ' Veja também a caixa de spam.' : ''
 
   useEffect(() => {
     if (!useWidget || !created.signerId) return
@@ -130,10 +134,10 @@ export function ConsentSignStep({
             {assinou
               ? 'Assinatura recebida. Estamos registrando o documento…'
               : remoto
-                ? "Última etapa. Digite o código que chega no WhatsApp e assine na tela. Não feche antes de ver 'Documento assinado'."
+                ? `Última etapa. Digite o código que chega no ${canal} e assine na tela.${spam} Não feche antes de ver 'Documento assinado'.`
                 : useWidget && widget === 'ready'
-                  ? 'Leia, digite o código do WhatsApp e assine na tela. Aguardando a assinatura…'
-                  : 'Leia o termo, digite o código que chegou no seu WhatsApp e assine na tela.'}
+                  ? `Leia, digite o código do ${canal} e assine na tela.${spam} Aguardando a assinatura…`
+                  : `Leia o termo, digite o código que chegou no seu ${canal} e assine na tela.${spam}`}
           </p>
         </div>
         <div className="flex shrink-0 items-center gap-3">

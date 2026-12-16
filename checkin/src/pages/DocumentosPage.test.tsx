@@ -68,6 +68,7 @@ function consent(over: Partial<Consent> = {}): Consent {
     widgetEndpoint: '',
     test: true,
     canSimulate: true,
+    codeChannel: 'whatsapp',
     signedAt: null,
     ...over,
   }
@@ -160,6 +161,7 @@ describe('Documentos pelo celular (PRD 048)', () => {
     expect(await screen.findByRole('heading', { name: 'Assine o termo' })).toBeInTheDocument()
     expect(screen.getByText('Etapa 3 de 3 - Assinatura')).toBeInTheDocument()
     expect(screen.getByText(/Última etapa\. .*Não feche antes de ver 'Documento assinado'/)).toBeInTheDocument()
+    expect(screen.getByText(/código que chega no WhatsApp/)).toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: 'Simular assinatura (teste)' }))
     await screen.findByText('Tudo certo, Ana!')
     expect(screen.getByText(/Documento assinado/)).toBeInTheDocument()

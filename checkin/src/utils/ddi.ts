@@ -104,3 +104,14 @@ export function paisDoNumero(gravado: string | null | undefined): { pais: string
   }
   return { pais: OUTRO, ddiLivre: '', digits: d.slice(0, 14) }
 }
+
+/**
+ * Por onde o código de assinatura da ClickSign chega (PRD 073): ela não
+ * entrega código a número de fora do Brasil, então quem assina com celular
+ * estrangeiro recebe por e-mail. A regra de verdade é a do backend
+ * (`canal_do_codigo`, devolvida em `Consent.codeChannel`); esta cópia só
+ * escolhe a dica da tela de dados, antes de o termo existir.
+ */
+export function canalDoCodigo(ddi: string): 'whatsapp' | 'email' {
+  return onlyDigits(ddi) === BRASIL ? 'whatsapp' : 'email'
+}
