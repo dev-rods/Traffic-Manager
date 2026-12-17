@@ -11,6 +11,11 @@ logger = logging.getLogger(__name__)
 MAX_SEARCH_DAYS = 90
 # Quantos dias com horário o bot e o site oferecem quando a clínica não configurou.
 PADRAO_DATAS_FUTURAS = 5
+# Hoje, um horário só vale se começa pelo menos isto depois de agora: a pessoa
+# precisa conseguir chegar. Em 16/12/2026 às 13:20 o bot ofereceu 07:55 de
+# hoje a uma paciente (a grade do dia vinha inteira, desde a abertura); ela
+# respondeu "mas é hoje!" e a recepção teve de assumir.
+ANTECEDENCIA_MINIMA_MIN = 30
 
 
 class AvailabilityEngine:
@@ -41,14 +46,37 @@ class AvailabilityEngine:
             self._duracao_servico[service_id] = rows[0]["duration_minutes"] if rows else None
         return self._duracao_servico[service_id]
 
-    def _get_buffer_minutes(self, clinic_id: str) -> int:
+    def _clinica(self, clinic_id: str) -> dict:
+        """Buffer e fuso da clínica, lidos uma vez por instância."""
         if clinic_id not in self._buffer_clinica:
             rows = self.db.execute_query(
-                "SELECT buffer_minutes FROM scheduler.clinics WHERE clinic_id = %s AND active = TRUE",
+                "SELECT buffer_minutes, timezone FROM scheduler.clinics WHERE clinic_id = %s AND active = TRUE",
                 (clinic_id,),
             )
-            self._buffer_clinica[clinic_id] = rows[0]["buffer_minutes"] if rows else 10
+            linha = rows[0] if rows else {}
+            self._buffer_clinica[clinic_id] = {
+                "buffer_minutes": linha.get("buffer_minutes", 10) if linha else 10,
+                "timezone": linha.get("timezone") if linha else None,
+            }
         return self._buffer_clinica[clinic_id]
+
+    def _get_buffer_minutes(self, clinic_id: str) -> int:
+        return self._clinica(clinic_id)["buffer_minutes"]
+
+    def _minimo_de_hoje(self, clinic_id: str, target_date: str) -> Optional[int]:
+        """O primeiro minuto do dia que ainda vale, quando `target_date` é hoje
+        no fuso da clínica; None para qualquer outro dia.
+
+        A regra "o que já passou não é horário" vivia só no caminho do site
+        (`get_days_status` com `a_partir_de`). O bot usa `get_available_slots_multi`
+        e `cabe_no_horario`, que devolviam o dia inteiro. Agora os três cortam
+        aqui, e um chamador novo herda a regra sem saber dela.
+        """
+        fuso = self._clinica(clinic_id)["timezone"]
+        agora = relogio.agora_na_clinica(fuso)
+        if target_date != agora.date().isoformat():
+            return None
+        return relogio.minutos_de_agora(agora) + ANTECEDENCIA_MINIMA_MIN
 
     def datas_com_regra(self, clinic_id: str, inicio: date, horizonte_dias: int) -> List[str]:
         """Como `_candidate_dates`, mas `inicio` (hoje) entra: o site oferece
@@ -160,7 +188,7 @@ class AvailabilityEngine:
             free_windows = self._calculate_free_windows(rules, appointments, buffer_minutes)
             slot_minutes = self._generate_slots_in_windows(free_windows, duration_minutes, buffer_minutes)
 
-            return [_minutes_to_time_str(s) for s in slot_minutes]
+            return [_minutes_to_time_str(s) for s in self._so_o_que_ainda_vale(clinic_id, target_date, slot_minutes)]
 
         except Exception as e:
             logger.error(f"[AvailabilityEngine] Erro ao calcular slots: {e}")
@@ -199,10 +227,16 @@ class AvailabilityEngine:
         try:
             free_windows, buffer_minutes = self.janelas_livres(clinic_id, target_date)
             slot_minutes = self._generate_slots_in_windows(free_windows, total_duration, buffer_minutes)
-            return [_minutes_to_time_str(s) for s in slot_minutes]
+            return [_minutes_to_time_str(s) for s in self._so_o_que_ainda_vale(clinic_id, target_date, slot_minutes)]
         except Exception as e:
             logger.error(f"[AvailabilityEngine] Erro ao calcular slots multi: {e}")
             return []
+
+    def _so_o_que_ainda_vale(self, clinic_id: str, target_date: str, slot_minutes: List[int]) -> List[int]:
+        minimo = self._minimo_de_hoje(clinic_id, target_date)
+        if minimo is None:
+            return slot_minutes
+        return [m for m in slot_minutes if m >= minimo]
 
     def cabe_no_horario(self, clinic_id: str, target_date: str, total_duration: int, hora: str) -> bool:
         """A sessao de `total_duration` minutos cabe comecando exatamente em `hora`?
@@ -214,6 +248,9 @@ class AvailabilityEngine:
         """
         try:
             inicio = _time_to_minutes(hora)
+            minimo = self._minimo_de_hoje(clinic_id, target_date)
+            if minimo is not None and inicio < minimo:
+                return False
             free_windows, _ = self.janelas_livres(clinic_id, target_date)
             return any(
                 w_inicio <= inicio and inicio + total_duration <= w_fim
