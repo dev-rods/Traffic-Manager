@@ -1,11 +1,30 @@
 # Caixa no painel (PRD 026, fase 2). Uma rota coringa para as sub-rotas de
 # src/functions/caixa/router.py: a stack está perto do limite de 500 recursos
-# do CloudFormation. Sem iamRoleStatements: só fala com o Postgres e o Asaas
-# (HTTP), então usa a role compartilhada do provider.
+# do CloudFormation.
 Caixa:
   handler: src.functions.caixa.router.handler
   memorySize: 512
   timeout: 30
+  iamRoleStatementsName: ${self:service}-${self:custom.stage}-Caixa-lambdaRole
+  iamRoleStatements:
+    # PRD 034: o link de cobrança enviado pelo pop-over da agenda sai daqui
+    # como envio do sistema e precisa ficar no MessageEvents. Esta função
+    # nasceu sem role própria ("só fala com o Postgres e o Asaas"), e a role
+    # compartilhada não escreve na tabela: o MessageTracker engolia o
+    # AccessDenied, o eco do z-api parecia atendente no webhook e o bot era
+    # pausado por 24h para a paciente. Seis casos em 30 dias até 16/12/2026,
+    # dois deles nesse dia. Mesmo bloco da Consentimento (PR #279).
+    - Effect: Allow
+      Action:
+        - dynamodb:PutItem
+      Resource:
+        - "arn:aws:dynamodb:${self:provider.region}:${self:custom.accountId}:table/${self:custom.resourcePrefix}-message-events"
+    - Effect: Allow
+      Action:
+        - logs:CreateLogGroup
+        - logs:CreateLogStream
+        - logs:PutLogEvents
+      Resource: "arn:aws:logs:*:*:*"
   events:
     - http:
         path: clinics/{clinicId}/caixa/{proxy+}
