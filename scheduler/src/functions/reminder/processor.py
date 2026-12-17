@@ -158,7 +158,12 @@ def handler(event, context):
     db = PostgresService()
     rs = ReminderService()
     agora = datetime.now(timezone.utc)
-    pendentes = rs.get_pending_reminders(agora.strftime("%Y-%m-%dT%H:%M:%SZ"))
+    agora_iso = agora.strftime("%Y-%m-%dT%H:%M:%SZ")
+    # Reservado ha mais de 10 min por uma execucao que morreu: volta a fila.
+    presos = rs.devolve_presos(agora_iso)
+    if presos:
+        logger.warning(f"[traceId: {trace_id}] [ReminderProcessor] {presos} lembrete(s) devolvido(s) a fila")
+    pendentes = rs.get_pending_reminders(agora_iso)
     tabela = boto3.resource("dynamodb").Table(os.environ["CONVERSATION_SESSIONS_TABLE"])
     contagem = {"enviado": 0, "adiado": 0, "falhou": 0, "descartado": 0, "pulado": 0}
     providers: Dict[str, Any] = {}

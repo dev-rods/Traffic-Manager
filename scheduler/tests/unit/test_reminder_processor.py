@@ -168,6 +168,37 @@ class TestReservaNoDynamo(unittest.TestCase):
     def test_erro_do_dynamo_nao_libera_o_envio(self):
         self.assertFalse(self._service("outro").reserva("r1", "pk", "sk"))
 
+    def test_adiar_devolve_a_pending(self):
+        """O item chega em SENDING; adiado sem voltar a PENDING nunca mais
+        entraria na fila (apontado na revisão do PR #296)."""
+        s = self._service()
+        s.adia("pk", "sk", "2026-11-06T07:59:00Z", "janela_de_silencio")
+        kw = s.table.update_item.call_args.kwargs
+        self.assertIn("#s = :pendente", kw["UpdateExpression"])
+        self.assertIn("REMOVE claimedAt", kw["UpdateExpression"])
+        self.assertEqual(kw["ExpressionAttributeValues"][":pendente"], "PENDING")
+        self.assertEqual(kw["ExpressionAttributeValues"][":s"], "2026-11-06T07:59:00Z")
+
+    def test_preso_em_sending_ha_mais_de_10_min_volta_a_fila(self):
+        s = self._service()
+        s.table.query.return_value = {"Items": [
+            {"pk": "p1", "sk": "s1", "reminderId": "velho", "claimedAt": "2026-12-10T15:00:00Z"},
+            {"pk": "p2", "sk": "s2", "reminderId": "recente", "claimedAt": "2026-12-10T15:25:00Z"},
+            {"pk": "p3", "sk": "s3", "reminderId": "sem_data"},
+        ]}
+        self.assertEqual(s.devolve_presos("2026-12-10T15:29:00Z"), 2)
+        self.assertEqual(s.table.query.call_args.kwargs["IndexName"], "status-sendAt-index")
+        devolvidos = [c.kwargs["Key"]["pk"] for c in s.table.update_item.call_args_list]
+        self.assertEqual(devolvidos, ["p1", "p3"])
+        kw = s.table.update_item.call_args_list[0].kwargs
+        self.assertEqual(kw["ConditionExpression"], "#s = :sending")
+        self.assertEqual(kw["ExpressionAttributeValues"][":pendente"], "PENDING")
+
+    def test_devolver_presos_nao_derruba_o_processamento(self):
+        s = self._service()
+        s.table.query.side_effect = RuntimeError("dynamo fora")
+        self.assertEqual(s.devolve_presos("2026-12-10T15:29:00Z"), 0)
+
 
 class TestHandler(unittest.TestCase):
     def test_conta_por_resultado_e_erro_vira_falhou(self):
@@ -188,6 +219,8 @@ class TestHandler(unittest.TestCase):
             r = P.handler({}, None)
         self.assertEqual((r["processed"], r["enviado"], r["falhou"], r["pulado"]), (3, 1, 1, 1))
         rs.mark_failed.assert_called_once()
+        # Antes de ler a fila, devolve os presos em SENDING.
+        self.assertEqual(rs.mock_calls[0][0], "devolve_presos")
 
 
 if __name__ == "__main__":
