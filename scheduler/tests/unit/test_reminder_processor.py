@@ -112,11 +112,68 @@ class TestEntrega(unittest.TestCase):
         d.abre_lembrete.assert_not_called()
 
 
+class TestReserva(unittest.TestCase):
+    """Duas execucoes ao mesmo tempo leem a mesma fila (10/12/2026: dois
+    cliques em 'Lembretes do dia' com 6 s de intervalo, 30 lembretes em
+    dobro). So envia quem reservou o item."""
+
+    def test_reserva_antes_de_qualquer_coisa(self):
+        d = deps()
+        P.entrega(REM, d, MEIO_DIA)
+        d.reminder_service.reserva.assert_called_once_with("r1", "REMINDER#r1", "SEND_AT#x")
+        # A reserva vem antes de ler o agendamento, de renderizar e de enviar.
+        ordem = [c[0] for c in d.reminder_service.mock_calls]
+        self.assertEqual(ordem[0], "reserva")
+
+    def test_quem_perde_a_reserva_pula_sem_tocar_em_nada(self):
+        d = deps()
+        d.reminder_service.reserva.return_value = False
+        self.assertEqual(P.entrega(REM, d, MEIO_DIA), "pulado")
+        d.provider.send_text.assert_not_called()
+        d.template_service.get_and_render.assert_not_called()
+        d.reminder_service.mark_sent.assert_not_called()
+        d.reminder_service.mark_failed.assert_not_called()
+        d.db.execute_write.assert_not_called()
+        d.abre_lembrete.assert_not_called()
+
+
+class TestReservaNoDynamo(unittest.TestCase):
+    """`ReminderService.reserva` e condicional no status."""
+
+    def _service(self, falha=None):
+        from src.services.reminder_service import ReminderService
+        s = ReminderService.__new__(ReminderService)
+        s.table = mock.MagicMock()
+
+        class Cond(Exception):
+            pass
+        s.table.meta.client.exceptions.ConditionalCheckFailedException = Cond
+        if falha == "cond":
+            s.table.update_item.side_effect = Cond()
+        elif falha == "outro":
+            s.table.update_item.side_effect = RuntimeError("dynamo fora")
+        return s
+
+    def test_pendente_vira_sending_com_condicao(self):
+        s = self._service()
+        self.assertTrue(s.reserva("r1", "pk", "sk"))
+        kw = s.table.update_item.call_args.kwargs
+        self.assertEqual(kw["ConditionExpression"], "#s = :pendente")
+        self.assertEqual(kw["ExpressionAttributeValues"][":novo"], "SENDING")
+        self.assertEqual(kw["ExpressionAttributeValues"][":pendente"], "PENDING")
+
+    def test_ja_tomado_devolve_false(self):
+        self.assertFalse(self._service("cond").reserva("r1", "pk", "sk"))
+
+    def test_erro_do_dynamo_nao_libera_o_envio(self):
+        self.assertFalse(self._service("outro").reserva("r1", "pk", "sk"))
+
+
 class TestHandler(unittest.TestCase):
     def test_conta_por_resultado_e_erro_vira_falhou(self):
         rs = mock.MagicMock()
-        rs.get_pending_reminders.return_value = [dict(REM), dict(REM, reminderId="r2")]
-        resultados = iter(["enviado", RuntimeError("boom")])
+        rs.get_pending_reminders.return_value = [dict(REM), dict(REM, reminderId="r2"), dict(REM, reminderId="r3")]
+        resultados = iter(["enviado", RuntimeError("boom"), "pulado"])
 
         def entrega(r, d, agora):
             x = next(resultados)
@@ -129,7 +186,7 @@ class TestHandler(unittest.TestCase):
              mock.patch.object(P, "MessageTracker"), mock.patch.object(P, "get_provider"), \
              mock.patch("boto3.resource"), mock.patch.object(P, "entrega", side_effect=entrega):
             r = P.handler({}, None)
-        self.assertEqual((r["processed"], r["enviado"], r["falhou"]), (2, 1, 1))
+        self.assertEqual((r["processed"], r["enviado"], r["falhou"], r["pulado"]), (3, 1, 1, 1))
         rs.mark_failed.assert_called_once()
 
 

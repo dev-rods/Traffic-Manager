@@ -96,6 +96,41 @@ class ReminderService:
             logger.error(f"[ReminderService] Erro ao buscar lembretes pendentes: {e}")
             return []
 
+    def reserva(self, reminder_id: str, pk: str, sk: str) -> bool:
+        """Toma o lembrete para esta execução: PENDING -> SENDING, condicional.
+
+        Em 10/12/2026 a recepção confirmou "Lembretes do dia" para 16/12 e, seis
+        segundos depois, para 17/12. Cada confirmação acorda o processador; o
+        segundo leu os 28 lembretes que o primeiro ainda não tinha marcado como
+        SENT e 30 pacientes receberam o lembrete duas vezes. É a mesma janela
+        que `OutboundQueue.claim` fechou na fila do bot em 18/09/2026: `mark_sent`
+        só acontece depois do envio, e nada dizia "este item é meu".
+
+        Só sai de PENDING quem ainda está em PENDING. Quem perder a corrida
+        recebe ConditionalCheckFailedException e pula. Qualquer outro erro
+        também devolve False: na dúvida, não enviar vale mais do que enviar
+        duas vezes; o item fica PENDING para a próxima execução.
+        """
+        try:
+            self.table.update_item(
+                Key={"pk": pk, "sk": sk},
+                UpdateExpression="SET #s = :novo, claimedAt = :agora",
+                ConditionExpression="#s = :pendente",
+                ExpressionAttributeNames={"#s": "status"},
+                ExpressionAttributeValues={
+                    ":novo": "SENDING",
+                    ":pendente": "PENDING",
+                    ":agora": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+                },
+            )
+            return True
+        except self.table.meta.client.exceptions.ConditionalCheckFailedException:
+            logger.info(f"[ReminderService] {reminder_id} já foi tomado por outra execução")
+            return False
+        except Exception as e:
+            logger.error(f"[ReminderService] Erro ao reservar {reminder_id}: {e}")
+            return False
+
     def mark_sent(self, reminder_id: str, pk: str, sk: str) -> None:
         try:
             self.table.update_item(

@@ -78,11 +78,18 @@ def _rastro(deps: Deps, clinic_id, phone, msg_id, conversation_id, content, stat
 
 
 def entrega(reminder: Dict, deps: Deps, agora: datetime) -> str:
-    """Um lembrete. Devolve "enviado" | "adiado" | "falhou" | "descartado"."""
+    """Um lembrete. Devolve "enviado" | "adiado" | "falhou" | "descartado" | "pulado"."""
     rid, aid = reminder.get("reminderId", ""), reminder.get("appointmentId", "")
     clinic_id, phone = reminder.get("clinicId", ""), reminder.get("phoneNumber", "")
     pk, sk = reminder.get("pk", ""), reminder.get("sk", "")
     db, rs = deps.db, deps.reminder_service
+
+    # Antes de qualquer coisa: este lembrete e desta execucao? Duas execucoes
+    # ao mesmo tempo (dois cliques no painel, ou clique e cron) leem a mesma
+    # fila; em 10/12/2026, 30 pacientes receberam o lembrete duas vezes. Quem
+    # nao conseguir a reserva pula sem tocar em nada.
+    if not rs.reserva(rid, pk, sk):
+        return "pulado"
 
     clinicas = db.execute_query(
         "SELECT * FROM scheduler.clinics WHERE clinic_id = %s AND active = TRUE", (clinic_id,))
@@ -153,7 +160,7 @@ def handler(event, context):
     agora = datetime.now(timezone.utc)
     pendentes = rs.get_pending_reminders(agora.strftime("%Y-%m-%dT%H:%M:%SZ"))
     tabela = boto3.resource("dynamodb").Table(os.environ["CONVERSATION_SESSIONS_TABLE"])
-    contagem = {"enviado": 0, "adiado": 0, "falhou": 0, "descartado": 0}
+    contagem = {"enviado": 0, "adiado": 0, "falhou": 0, "descartado": 0, "pulado": 0}
     providers: Dict[str, Any] = {}
 
     for r in pendentes:
