@@ -66,12 +66,15 @@ class TestAgendaLembrete(unittest.TestCase):
 
 
 class TestAdiar(unittest.TestCase):
-    def test_adiar_mantem_pending_e_move_o_send_at(self):
+    def test_adiar_volta_a_pending_e_move_o_send_at(self):
+        # Desde a reserva atomica (PR #296) o item chega em SENDING: adiar
+        # tem de devolve-lo a PENDING, senao nunca mais entra na fila.
         s = servico()
         s.adia("REMINDER#1", "SEND_AT#x", "2026-10-09T07:59:00Z", "janela_de_silencio")
 
         kw = s.table.update_item.call_args[1]
-        self.assertNotIn("status", kw["UpdateExpression"])
+        self.assertIn("#s = :pendente", kw["UpdateExpression"])
+        self.assertEqual(kw["ExpressionAttributeValues"][":pendente"], "PENDING")
         self.assertEqual(kw["ExpressionAttributeValues"][":s"], "2026-10-09T07:59:00Z")
         self.assertEqual(kw["ExpressionAttributeValues"][":m"], "janela_de_silencio")
 
